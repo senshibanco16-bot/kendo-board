@@ -171,6 +171,30 @@ details.gd>summary::after{content:'＋';font-weight:900;color:var(--accent)}
 details.gd[open]>summary::after{content:'－'}
 details.gd[open]>summary{margin-bottom:10px}
 details.gd li{margin-bottom:6px}
+.swpair{border:1px dashed var(--line);border-radius:10px;padding:6px 8px 8px;margin-top:8px}
+.swpair.one{border-style:dotted}
+.swlab{font-size:12px;color:var(--muted);font-weight:700}
+.swside{margin:14px 0 0;font-size:15px}
+.swbtn{display:block;width:100%;text-align:left;margin-top:6px;min-height:48px;font-size:16px}
+.swbtn.on{background:var(--red);color:#fff;border-color:var(--red)}
+.swbtn.tgt{border:2px dashed var(--accent)}
+.swstep{position:sticky;top:0;z-index:2;background:var(--accent-soft);border-radius:8px;padding:10px 12px;font-weight:700;margin-top:6px}
+.swstep.on{background:var(--red-soft);border:2px solid var(--red)}
+.swstep button{margin-top:8px;width:100%}
+details.papr{margin-top:8px}
+details.papr>summary{cursor:pointer;color:var(--accent);font-size:14px;font-weight:700;text-decoration:underline}
+.seg{display:flex;gap:8px;margin:10px 0 0}
+.segbtn{flex:1;position:relative;display:flex;align-items:center;justify-content:center;min-height:48px;padding:6px;border:2px solid var(--line);border-radius:10px;background:var(--bg);font-weight:700;font-size:16px;cursor:pointer;text-align:center}
+.segbtn input{position:absolute;opacity:0;width:1px;height:1px}
+.segbtn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.segbtn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+.who{word-break:keep-all;overflow-wrap:anywhere}
+.byelist{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.byelist li{display:flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-weight:700}
+.qres{margin-top:8px;padding:10px;border:2px dashed var(--accent);border-radius:10px}
+.qres .rbtns{margin-top:8px}
+.howsel{margin:0 0 10px}
+.howsel .seg,.qres .seg{margin-top:4px}
 @media (prefers-reduced-motion:reduce){button:active{transform:none}}
 </style>
 </head>
@@ -189,11 +213,11 @@ const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const W={m:'面',k:'小手',d:'胴',t:'突き'};
 
-function fresh(){return{tab:'bracket',kind:'single',fmt:'tournament',pos:3,shuffle:true,time:120,ext:60,tsuki:false,names:'',matches:[],players:[],orders:{},event:'',sample:false,started:false,cur:null,bout:null,notice:'',cr:false,history:[],tid:0,hview:null,hdel:null,affs:{},seedAsk:null,court:'',evdel:null,share:null,imp:null}}
+function fresh(){return{tab:'bracket',kind:'single',fmt:'tournament',pos:3,shuffle:true,time:120,ext:60,tsuki:false,names:'',matches:[],players:[],orders:{},event:'',sample:false,started:false,cur:null,bout:null,notice:'',cr:false,history:[],tid:0,hview:null,hdel:null,affs:{},seedAsk:null,seedMode:'top',swapSel:null,court:'',evdel:null,share:null,imp:null}}
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&Array.isArray(j.matches))return Object.assign(fresh(),j)}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 let S=load();
-S.cur=null;S.bout=null;S.hview=null;S.hdel=null;S.seedAsk=null;S.evdel=null;S.share=null;S.imp=null;if(!Array.isArray(S.history))S.history=[];if(!S.affs)S.affs={};if(S.tab==='match')S.tab='bracket';
+S.cur=null;S.bout=null;S.hview=null;S.hdel=null;S.seedAsk=null;S.swapSel=null;if(S.seedMode!=='order')S.seedMode='top';S.evdel=null;S.share=null;S.imp=null;if(!Array.isArray(S.history))S.history=[];if(!S.affs)S.affs={};if(S.tab==='match')S.tab='bracket';
 const isTeam=()=>S.kind==='team';
 const courtName=c=>c?'第'+c+'試合場':'';
 const evPre=()=>[courtName(S.court),S.event].filter(Boolean).join(' ')+(S.court||S.event?' ':'');
@@ -234,19 +258,51 @@ function parseEntry(line){const s=String(line==null?'':line).trim();const m=s.ma
 function bracketSize(n){let p=1;while(p<n)p*=2;return p}
 function seedCount(n){return n<2?0:bracketSize(n)-n}
 function seedOrder(p){let a=[1];while(a.length<p){const L=a.length*2,b=[];a.forEach(x=>{b.push(x,L+1-x)});a=b}return a}
-function bracketSlots(names,seeds){const n=names.length,P=bracketSize(n),ord=seedOrder(P),slots=new Array(P),seedPos=[],other=[];
-  for(let k=0;k<P;k+=2){const ea=ord[k]>n,eb=ord[k+1]>n;if(ea){slots[k]=null;seedPos.push(k+1)}else if(eb){slots[k+1]=null;seedPos.push(k)}else other.push(k,k+1)}
-  const sd=names.filter(x=>seeds.includes(x)),rest=names.filter(x=>!seeds.includes(x));
-  seedPos.forEach((q,i)=>{slots[q]=sd[i]});other.forEach((q,i)=>{slots[q]=rest[i]});return slots}
+/* 2026-12-05: 表の枠の形。x=空き s=シード p=1回戦をする人。rank=第何シードの場所か。
+   四隅に来るよう並べかえる(山の形は変えない)。8枠以下: 下半分を上下逆(第1が一番上、第2が一番下)。
+   16枠以上: 左側は下の4分の1を上下逆、右側は4分の1どうしを入れかえて下を上下逆(第1左上・第4左下・第3右上・第2右下) */
+function layoutInfo(n){const P=bracketSize(n),ord=seedOrder(P),arr=new Array(P),rank=new Array(P);
+  for(let k=0;k<P;k+=2){if(ord[k]>n){arr[k]='x';arr[k+1]='s';rank[k+1]=ord[k+1]}else if(ord[k+1]>n){arr[k]='s';arr[k+1]='x';rank[k]=ord[k]}else{arr[k]='p';arr[k+1]='p';rank[k]=ord[k];rank[k+1]=ord[k+1]}}
+  const Q=P/4,oa=arr.slice(),orr=rank.slice();
+  if(P>=4&&P<=8){const H=P/2;for(let i=0;i<H;i++){arr[H+i]=oa[P-1-i];rank[H+i]=orr[P-1-i]}}
+  else if(P>=16){let pos=0;[[0,false],[Q,true],[3*Q,false],[2*Q,true]].forEach(([st,rv])=>{const sa=oa.slice(st,st+Q),sr=orr.slice(st,st+Q);if(rv){sa.reverse();sr.reverse()}for(let i=0;i<Q;i++){arr[pos]=sa[i];rank[pos]=sr[i];pos++}})}
+    // 2026-12-05: 第5〜8シードは、各ブロック(4分の1)のもう一方のはじへ(そのシードがいる8分の1を上下逆にする。山の形は変わらない)
+    if (P >= 16) {
+      let E = Q / 2;
+      for (let q = 0; q < 4; q++) {
+        let t = q % 2 === 0 ? (q + 1) * Q - 1 : q * Q, at = -1;
+        for (let i2 = q * Q; i2 < (q + 1) * Q; i2++) if (rank[i2] >= 5 && rank[i2] <= 8) at = i2;
+        if (at >= 0 && at !== t) {
+          let b = at - at % E, ra = arr.slice(b, b + E).reverse(), rr = rank.slice(b, b + E).reverse();
+          for (let i3 = 0; i3 < E; i3++) { arr[b + i3] = ra[i3]; rank[b + i3] = rr[i3]; }
+        }
+      }
+    }
+  return{arr,rank}}
+function seedLayout(n){return layoutInfo(n).arr}
+function seedRows(n){if(n<2)return[];const rows=[];let r=0;seedLayout(n).forEach(c=>{if(c==='x')return;if(c==='s')rows.push(r);r++});return rows}
+/* seeds は強い順(1番目=第1シード)。ほかの人は入れた順に上から */
+function bracketSlots(names,seeds){const L=layoutInfo(names.length),rest=names.filter(x=>!seeds.includes(x));let j=0;
+  return L.arr.map((c,i)=>c==='x'?null:c==='s'?seeds[L.rank[i]-1]:rest[j++])}
+/* 2026-12-05: 四隅のシードは名前の欄の上から最大4人。5番目からは入れた順に上から入り、人数の都合で2回戦から出る場所にも入る */
+/* 2026-12-05: 上から4人は、2回戦からかどうかに関係なく、いつも四隅に入る */
+/* 2026-12-05: 9人以上(16枠以上)は、5〜8番目も各ブロックのもう一方のはじに入るシード */
+function cornerCount(n){return Math.min(bracketSize(n)>=16?8:4,n)}
+function topSlots(names){const L=layoutInfo(names.length),c=cornerCount(names.length);let j=c;return L.arr.map((t,i)=>t==='x'?null:L.rank[i]<=c?names[L.rank[i]-1]:names[j++])}
+function topRows(n){const idx=[...Array(n).keys()],L=layoutInfo(n),c=cornerCount(n),byes=[];topSlots(idx).forEach((v,i)=>{if(v!=null&&L.arr[i]==='s'&&L.rank[i]>c)byes.push(v)});return{seeds:idx.slice(0,c),byes:byes.sort((a,b)=>a-b)}}
+function isCornerSlot(n,i){const L=layoutInfo(n);return L.arr[i]!=='x'&&L.rank[i]<=cornerCount(n)}
+function orderSlots(names){let j=0;return seedLayout(names.length).map(c=>c==='x'?null:names[j++])}
+function slotsOf(ms,n){const lay=seedLayout(n),out=[];ms.filter(m=>m.round===1).sort((x,y)=>x.idx-y.idx).forEach((m,k)=>{if(m.bye){if(lay[2*k]==='x')out.push(null,m.a);else out.push(m.a,null)}else out.push(m.a,m.b)});return out}
 function checkSeeds(names,seeds){seeds=seeds||[];if(new Set(seeds).size!==seeds.length||seeds.some(x=>!names.includes(x)))return false;return seeds.length===seedCount(names.length)}
 function buildFixed(names,seeds){seeds=seeds||[];if(!checkSeeds(names,seeds))return null;
-  const slots=bracketSlots(names,seeds),P=slots.length,ms=[];let prev=[];
+  return buildFromSlots(bracketSlots(names,seeds))}
+function buildFromSlots(slots){const P=slots.length,ms=[];let prev=[];
   for(let k=0;k<P/2;k++){const a=slots[2*k],b=slots[2*k+1];let m;
     if(a==null||b==null){m=newM(ms.length,1,k,a==null?b:a,null);m.winner='a';m.done=true;m.bye=true}else m=newM(ms.length,1,k,a,b);ms.push(m);prev.push(m)}
   for(let r=2;prev.length>1;r++){const cur=[];for(let j=0;j<prev.length/2;j++){const x=newM(ms.length,r,j,null,null);x.srcA=prev[2*j].id;x.srcB=prev[2*j+1].id;ms.push(x);cur.push(x)}prev=cur}
   ms.forEach(q=>{if(q.bye)advance(ms,q)});return ms}
 function bracketTree(ms,f){const byId={};ms.forEach(m=>{byId[m.id]=m});
-  const node=m=>{if(!m)return null;if(m.bye)return m.srcA!=null?node(byId[m.srcA]):{leaf:true,name:m.a};
+  const node=m=>{if(!m)return null;if(m.bye)return m.srcA!=null?node(byId[m.srcA]):{leaf:true,name:m.a,seed:true};
     return{m,kids:[m.srcA!=null?node(byId[m.srcA]):{leaf:true,name:m.a},m.srcB!=null?node(byId[m.srcB]):{leaf:true,name:m.b}]}};
   return node(f)}
 function buildRR(names){
@@ -290,7 +346,7 @@ function tsugg(m){
   if(r&&r.done&&r.winner!=='d')return{w:r.winner,txt:'代表戦で'+esc(r.winner==='a'?m.a:m.b)+'が勝ちました。'};
   return{w:'rep',txt:'勝者数も本数も同じです。代表戦(一本勝負)で決めます。'}}
 function stat(m){if(m.po){const p=pts(m.bouts[0]);return{fa:p.a,fb:p.b,ia:p.a,ib:p.b}}if(m.team){const s=tstat(m);return{fa:s.wa,fb:s.wb,ia:s.ia,ib:s.ib}}const p=pts(m);return{fa:p.a,fb:p.b,ia:p.a,ib:p.b}}
-function scoreText(m){const s=stat(m);if(m.po)return s.fa+' - '+s.fb+'(代表戦)';return s.fa+' - '+s.fb+(m.team&&tstat(m).rep?'(代表戦)':'')}
+function scoreText(m){const s=stat(m);if(m.how==='fusen')return '不戦勝';if(m.how==='only')return '勝ち(記録のみ)';if(m.po)return s.fa+' - '+s.fb+'(代表戦)';return s.fa+' - '+s.fb+(m.team&&tstat(m).rep?'(代表戦)':'')+(m.how==='hantei'?'(判定)':'')}
 
 /* ---------- actions ---------- */
 function readForm(){
@@ -298,6 +354,7 @@ function readForm(){
   const k=document.querySelector('input[name=kind]:checked');if(k)S.kind=k.value;
   const f=document.querySelector('input[name=fmt]:checked');if(f)S.fmt=f.value;
   const ps=$('#pos');if(ps)S.pos=+ps.value;
+  const sm=document.querySelector('input[name=seedmode]:checked');if(sm)S.seedMode=sm.value;
   S.shuffle=$('#shuffle').checked;S.tsuki=$('#tsuki').checked;
   S.time=+$('#time').value;S.ext=+$('#ext').value}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -312,23 +369,26 @@ function generate(seeds){
   if(new Set(names).size!==names.length){S.notice='同じ名前があります。「'+(tm?'Aチーム':'田中')+'A」「'+(tm?'Aチーム':'田中')+'B」のように区別してください。';return render()}
   /* トーナメントでシードが要るときは、先にシードを選んでもらう */
   const need=S.fmt==='tournament'?seedCount(names.length):0;
+  const keep=S.fmt==='tournament'&&S.seedMode==='order';
+  /* 2026-12-05: シードは名前の欄の上から順(1番目=第1シード=左上)。くじ引きはシード以外だけまぜる */
+  if(need>0&&!seeds)seeds=keep?seedRows(names.length).map(i=>names[i]):names.slice(0,need);
   if(need>0&&!(seeds&&checkSeeds(names,seeds))){S.seedAsk={names,need,sel:[]};S.notice='';render();const c=$('#seedask');if(c)c.scrollIntoView({block:'start'});return}
   const sample=tm&&S.sample&&names.length===4&&SAMPLE_T.every(x=>names.includes(x));
-  if(S.shuffle)names=shuffle(names.slice());
-  S.players=names;S.affs=affs;S.matches=S.fmt==='rr'?buildRR(names):buildFixed(names,need>0?seeds:[]);
+  if(S.shuffle&&!keep){const c=S.fmt==='tournament'?cornerCount(names.length):0;names=names.slice(0,c).concat(shuffle(names.slice(c)))}
+  S.players=names;S.affs=affs;S.matches=S.fmt==='rr'?buildRR(names):(keep?buildFromSlots(orderSlots(names)):buildFromSlots(topSlots(names)));S.swapSel=null;
   S.orders={};
   if(tm){S.matches.forEach(m=>{m.team=true});names.forEach(n=>{const o=[];for(let i=0;i<S.pos+2;i++)o.push('');if(sample)for(let i=0;i<S.pos;i++)o[i]=n.replace('チーム','')+'-'+(i+1);S.orders[n]=o})}
   S.started=true;S.tid=Date.now();S.cur=null;S.bout=null;S.cr=false;upsertHist();
   S.tab=tm?'order':'bracket';S.notice=tm?'対戦表を作りました。次に、各チームのオーダーを入力してください。':'対戦表を作りました。';save();render();window.scrollTo(0,0)}
-function openM(id){stopT();const m=S.matches[id];S.bout=null;if(m.po){S.cur=id;S.tab='match';openBout(0);return}if(m.team)initTeam(m);else if(m.left==null)m.left=m.rep?S.ext:S.time;S.cur=id;S.tab='match';render();window.scrollTo(0,0)}
-function openBout(i){stopT();const m=curM(),b=m.bouts[i];if(b.left==null)b.left=b.rep?S.ext:S.time;S.bout=i;render();window.scrollTo(0,0)}
+function openM(id){stopT();S.how='auto';const m=S.matches[id];S.bout=null;if(m.po){S.cur=id;S.tab='match';openBout(0);return}if(m.team)initTeam(m);else if(m.left==null)m.left=m.rep?S.ext:S.time;S.cur=id;S.tab='match';render();window.scrollTo(0,0)}
+function openBout(i){stopT();S.how='auto';const m=curM(),b=m.bouts[i];if(b.left==null)b.left=b.rep?S.ext:S.time;S.bout=i;render();window.scrollTo(0,0)}
 function played(x){return x.done||x.ev.length||(x.bouts&&x.bouts.some(b=>b.done||b.ev.length))}
 function reopen(id){const m=S.matches[id];
   if(m.po){const b0=m.bouts[0];b0.done=false;b0.winner=null;b0.timeUp=false;m.winner=null;m.done=false;S.cur=id;S.tab='match';save();openBout(0);return}
   if(S.fmt==='tournament'){const x=nextOf(S.matches,m);if(x&&played(x)){S.notice='次の試合が始まっているため、結果は直せません。';return render()}if(x&&x.bouts)x.bouts=null;retract(S.matches,m)}
-  m.winner=null;m.done=false;m.timeUp=false;if(!m.team&&m.left==null)m.left=S.time;S.cur=id;S.bout=null;S.tab='match';save();render();window.scrollTo(0,0)}
+  m.winner=null;m.done=false;m.timeUp=false;m.how=null;S.how='auto';if(!m.team&&m.left==null)m.left=S.time;S.cur=id;S.bout=null;S.tab='match';save();render();window.scrollTo(0,0)}
 function finishMatch(m,w){stopT();m.winner=w;m.done=true;if(S.fmt==='tournament')advance(S.matches,m);upsertHist();S.cur=null;S.bout=null;S.tab='bracket';S.notice='結果を確定しました。';save();render();window.scrollTo(0,0)}
-function win(w){const u=cur(),m=curM();if(!u||u.done)return;
+function win(w){const u=cur(),m=curM();if(!u||u.done)return;u.how=howOf(w);
   if(u.team){if(w==='d'&&u.kind==='r')return;stopT();u.winner=w;u.done=true;if(m.po){m.winner=w;m.done=true;S.cur=null;S.bout=null;S.tab='result';S.notice='代表戦の結果を記録しました。';upsertHist();save();render();window.scrollTo(0,0);return}S.bout=null;S.notice='結果を記録しました。';save();render();window.scrollTo(0,0);return}
   if(w==='d'&&S.fmt==='tournament')return;finishMatch(m,w)}
 function copyTo(text,ta,dt){const a=$(ta);if(a){a.value=text}
@@ -340,6 +400,8 @@ function act(a,b){
     case 'seedtog':{const a2=S.seedAsk;if(!a2)break;const nm=a2.names[+b.dataset.i],i2=a2.sel.indexOf(nm);if(i2>=0)a2.sel.splice(i2,1);else if(a2.sel.length<a2.need)a2.sel.push(nm);render();break}
     case 'seedok':{const a2=S.seedAsk;if(a2&&a2.sel.length===a2.need)generate(a2.sel.slice());break}
     case 'seedno':S.seedAsk=null;render();break;
+    case 'swap':if(canSwap())doSwap(+b.dataset.i);break;
+    case 'swapno':S.swapSel=null;render();{const c=$('#swapcard');if(c)c.scrollIntoView({block:'nearest'})}break;
     case 'evnew':evNew();break;
     case 'evswitch':evSwitch(+b.dataset.id);break;
     case 'evdel1':S.evdel=+b.dataset.id;render();break;
@@ -355,18 +417,23 @@ function act(a,b){
     case 'sample':readForm();if(isTeam()){S.names=SAMPLE_T.join('\n');S.sample=true}else{S.names=['田中 一郎','佐藤 花','鈴木 大地','高橋 美咲','伊藤 蓮','渡辺 葵','山本 陽斗','中村 結衣'].join('\n');S.sample=false}render();break;
     case 'gen':generate();break;
     case 'open':openM(+b.dataset.id);break;
+    case 'how':S.how=b.dataset.h;render();break;
+    case 'qres':S.qres=+b.dataset.id;S.qhow='hantei';render();break;
+    case 'qresno':S.qres=null;render();break;
+    case 'qhow':S.qhow=b.dataset.h;render();break;
+    case 'qwin':{const q=S.matches[+b.dataset.id];if(q&&!q.done&&q.a&&q.b&&!played(q)){q.how=S.qhow||'hantei';S.qres=null;finishMatch(q,b.dataset.w)}else{S.qres=null;render()}break}
     case 'reopen':reopen(+b.dataset.id);break;
     case 'back':stopT();S.cur=null;S.bout=null;S.tab='bracket';save();render();break;
     case 'bback':stopT();if(m&&m.po){S.cur=null;S.tab='result'}S.bout=null;save();render();window.scrollTo(0,0);break;
     case 'bopen':openBout(+b.dataset.i);break;
-    case 'breopen':{const x=m.bouts[+b.dataset.i];x.done=false;x.winner=null;x.timeUp=false;openBout(+b.dataset.i);break}
+    case 'breopen':{const x=m.bouts[+b.dataset.i];x.done=false;x.winner=null;x.timeUp=false;x.how=null;openBout(+b.dataset.i);break}
     case 'toggle':T.run?(stopT(),save(),render()):startT();break;
     case 'adj':{if(!u)break;const d=+b.dataset.d;if(T.run)T.end+=d*1000;else u.left=Math.max(0,u.left+d);const c=$('#clock');if(c)c.textContent=clockText(T.run?(T.end-Date.now())/1000:u.left);save();break}
     case 'treset':if(!u)break;stopT();u.left=u.rep?S.ext:S.time;u.timeUp=false;save();render();break;
     case 'pt':if(!u||u.done)break;u.ev.push({s:b.dataset.s,t:b.dataset.t});try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}save();render();break;
     case 'undo':if(!u||u.done||!u.ev.length)break;u.ev.pop();if(u.kind!=='r'&&u.rep&&u.ev.length<u.repFrom)u.rep=false;save();render();break;
     case 'win':win(b.dataset.w);break;
-    case 'twin':if(m&&m.team&&!m.done&&(b.dataset.w!=='d'||S.fmt==='rr'))finishMatch(m,b.dataset.w);break;
+    case 'twin':if(m&&m.team&&!m.done&&(b.dataset.w!=='d'||S.fmt==='rr')){m.how=howOf(b.dataset.w);finishMatch(m,b.dataset.w)}break;
     case 'mkrep':{if(!m)break;const ra=$('#rpa'),rb=$('#rpb');const r=newBout('r',ra&&ra.value?ra.value:'赤の代表',rb&&rb.value?rb.value:'白の代表');m.bouts.push(r);save();openBout(m.bouts.length-1);break}
     case 'rep':if(!u)break;stopT();u.rep=true;u.repFrom=u.ev.length;u.left=S.ext;u.timeUp=false;save();render();break;
     case 'mkpo':{const rk=+b.dataset.rk,g=tieGroups().find(x=>x.rk===rk);if(!g)break;
@@ -387,11 +454,13 @@ function act(a,b){
     case 'hdel2':S.history=S.history.filter(x=>x.id!==+b.dataset.id);S.hdel=null;save();render();break;
     case 'copyord':copyTo(inCtx(orderText),'#expo','#expod');break;
   }}
+document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='swapcard')S.swapOpen=e.target.open},true);
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act(b.dataset.a,b)});
-document.addEventListener('change',e=>{const n=e.target.name;if(n==='kind'||n==='fmt'){readForm();render()}else if(e.target.id==='court'){S.court=e.target.value;if(S.started)upsertHist();save()}});
+document.addEventListener('change',e=>{const n=e.target.name;if(n==='kind'||n==='fmt'||n==='seedmode'||e.target.id==='paperorder'){readForm();S.seedAsk=null;render()}else if(e.target.id==='court'){S.court=e.target.value;if(S.started)upsertHist();save()}});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
   if(d.ot!==undefined){const tm=S.players[+d.ot];if(tm===undefined)return;const o=S.orders[tm]=S.orders[tm]||[];o[+d.op]=t.value;save()}
   else if(d.mo){const m=curM();if(!m||!m.bouts)return;const i=+d.i,arr=d.mo==='a'?m.oa:m.ob;arr[i]=t.value;syncBouts(m);const el=document.querySelector('[data-bn="'+d.mo+i+'"]');if(el)el.textContent=m.bouts[i][d.mo];const bd=document.querySelector('[data-bd="'+d.mo+i+'"]');if(bd)bd.textContent=(arr[i]||'').trim();save()}
+  else if(t.id==='names'){const sh=$('#seedhint');if(sh)sh.textContent=seedHint(t.value);if(S.seedAsk){S.seedAsk=null;const sa=$('#seedask');if(sa)sa.remove()}}
   else if(t.id==='event'){S.event=t.value;if(S.started)upsertHist();save()}});
 
 /* ---------- views ---------- */
@@ -400,9 +469,45 @@ function evInfoHTML(title){
   return '<section class="card"><h2>'+title+'</h2><div class="row"><div><label for="event">大会名(あれば)</label><input type="text" id="event" class="txt" value="'+esc(S.event)+'" placeholder="例)○○杯 剣道大会" autocomplete="off"></div>'+
     '<div><label for="court">試合場</label><select id="court">'+opts+'</select></div></div><p class="muted" style="margin:6px 0 0">試合場ごとに大会を分けて準備できます。名前と試合場は、表や画像の見出しに出ます。</p></section>'}
 function seedAskHTML(){const a=S.seedAsk;if(!a)return '';const u=isTeam()?'チーム':'人';
-  return '<section class="card next" id="seedask"><h2>シードを選んでください</h2><p class="muted" style="margin-top:0">'+a.names.length+u+'なので、シード(2回戦から出る'+u+')が'+a.need+u+'います。シードにする'+u+'を'+a.need+u+'押してください。もう一度押すと取り消せます。選んだ'+u+'は、表全体に均等に入ります。</p>'+
+  return '<section class="card next" id="seedask"><h2>シードを選んでください</h2><p class="muted" style="margin-top:0">'+a.names.length+u+'なので、1回戦をするのは'+(a.names.length-a.need)+u+'('+((a.names.length-a.need)/2)+'試合)だけです。残りの'+a.need+u+'は2回戦から出ます(シード)。2回戦から出る'+u+'を'+a.need+u+'押してください。もう一度押すと取り消せます。選んだ'+u+'は、表の四隅(ブロックの端)に入ります。</p>'+
     a.names.map((n,i)=>{const on=a.sel.includes(n);return '<button type="button" class="seedbtn'+(on?' on':'')+'" aria-pressed="'+on+'" data-a="seedtog" data-i="'+i+'">'+(on?'✅ ':'')+esc(n)+'</button>'}).join('')+
     '<p style="font-weight:700">選んだ数: '+a.sel.length+' / '+a.need+'</p><div class="row"><button class="primary" data-a="seedok" type="button"'+(a.sel.length===a.need?'':' disabled')+'>この'+a.need+u+'をシードにして対戦表を作る</button><button data-a="seedno" type="button">やめる</button></div></section>'}
+function seedHint(text){const ls=String(text||'').split(/\n/).map(x=>x.trim()).filter(Boolean),n=ls.length,u=isTeam()?'チーム':'人';
+  if(n<2)return '名前を2'+u+'以上入れると、シードの数がここに出ます。';
+  const need=seedCount(n);if(!need){if(S.seedMode==='order')return '今は'+n+u+'なので、全員が1回戦から出ます。';const t0=topRows(n);return '今は'+n+u+'なので、全員が1回戦から出ます。上から'+t0.seeds.length+u+'('+t0.seeds.map(i=>parseEntry(ls[i]).n).join('・')+')がシードです'+(t0.seeds.length>4?'(1〜4番目は四隅、5〜'+t0.seeds.length+'番目は各ブロックのもう一方のはじ)':'(表の四隅)')+'。'}
+  const head='今は'+n+u+'なので、1回戦をするのは'+(n-need)+u+'('+((n-need)/2)+'試合)で、'+need+u+'が2回戦からです。';
+  if(S.seedMode==='order')return head+'上から '+seedRows(n).map(i=>i+1).join('・')+' 番目が2回戦からになります。';
+  const tr=topRows(n),nm=i=>parseEntry(ls[i]).n;
+  return head+'上から'+tr.seeds.length+u+'('+tr.seeds.map(nm).join('・')+')がシードです'+(tr.seeds.length>4?'(1〜4番目は四隅、5〜'+tr.seeds.length+'番目は各ブロックのもう一方のはじ)':'(表の四隅)')+'。'+(need<tr.seeds.length?'このうち2回戦からになるのは、上から'+need+u+'だけです。ほかのシードは1回戦から出ます。':'')+(tr.byes.length?'ほかに、上から '+tr.byes.map(i=>i+1).join('・')+' 番目('+tr.byes.map(nm).join('・')+')は、人数の都合で2回戦からになります。':'')}
+/* 2026-12-05: トーナメントの作り方を2つのボタンで選ぶ(名前の欄の上) */
+function seedPickHTML(){if(S.fmt!=='tournament')return '';const u=isTeam()?'チーム':'人',o=S.seedMode==='order';
+  const b=(v,t,on)=>'<label class="segbtn'+(on?' on':'')+'"><input type="radio" name="seedmode" value="'+v+'"'+(on?' checked':'')+'><span>'+t+'</span></label>';
+  return '<div class="seg" role="radiogroup" aria-label="トーナメントの作り方">'+b('top','自分で作る',!o)+b('order','紙から写す',o)+'</div>'+
+    '<p class="muted" style="margin:6px 0 10px">'+(o?'紙のトーナメント表の上から順に、名前を入れてください。そのままの順で表になります(くじ引きはしません)。':'強い順(シードにしたい順)に上から入れてください。1〜4番目は表の四隅、9'+u+'以上なら5〜8番目は各ブロックのもう一方のはじに入ります。ほかの'+u+'は入れた順です。')+'</p>'}
+function seedModeHTML(){if(S.fmt!=='tournament')return '';
+  return '<p class="muted" id="seedhint" role="status" style="margin:10px 0 0">'+esc(seedHint(S.names))+'</p>'+
+    '<p class="muted" style="margin:6px 0 0">対戦表を作ったあと、試合を始める前なら「並びを入れかえる」で直せます。</p>'}
+function canSwap(){return S.fmt==='tournament'&&S.started&&!S.matches.some(m=>!m.bye&&played(m))}
+/* 並びを入れかえる: 表と同じまとまり(1回戦の2人組/シード/2回戦から)で並べ、2つの手順を上に出す */
+function swapHTML(){if(!canSwap())return '';const u=isTeam()?'チーム':'人';
+  const n=S.players.length,sl=slotsOf(S.matches,n),sel=S.swapSel;let no=0;const num={};
+  sl.forEach((v,i)=>{if(v!=null)num[i]=++no});
+  const btn=i=>'<button type="button" class="swbtn'+(sel===i?' on':sel!=null?' tgt':'')+'" aria-pressed="'+(sel===i)+'" data-a="swap" data-i="'+i+'"><b>'+num[i]+'.</b> '+esc(sl[i])+(isCornerSlot(n,i)&&sl[i^1]!=null?' <small>(シード)</small>':'')+(sel===i?' <small>(選んでいます)</small>':'')+'</button>';
+  const pair=k=>{const a=2*k,b=a+1;
+    if(sl[a]!=null&&sl[b]!=null)return '<div class="swpair"><div class="swlab">1回戦</div>'+btn(a)+btn(b)+'</div>';
+    const i=sl[a]!=null?a:b;if(sl[i]==null)return '';
+    return '<div class="swpair one"><div class="swlab">'+(isCornerSlot(n,i)?'シード(2回戦から)':'2回戦から(人数の都合)')+'</div>'+btn(i)+'</div>'};
+  const K=sl.length/2,two=n>8;let body='';
+  for(let k=0;k<K;k++){if(two&&k===0)body+='<h3 class="swside">表の左側</h3>';if(two&&k===K/2)body+='<h3 class="swside">表の右側</h3>';body+=pair(k)}
+  const step=sel==null?'<div class="swstep">① 動かしたい'+u+'を押してください。</div>'
+    :'<div class="swstep on" role="status">「'+esc(sl[sel])+'」を選びました。<br>② 入れかえる相手を押してください。<button type="button" data-a="swapno">やめる</button></div>';
+  return '<details class="card gd"'+(S.swapOpen||sel!=null?' open':'')+' id="swapcard"><summary><h2>並びを入れかえる(試合の前だけ)</h2></summary>'+
+    '<p class="muted" style="margin-top:0">2'+u+'の場所を入れかえます。シードや「2回戦から」の場所に入れた'+u+'は、そこから出ます。試合を1つでも始めると、入れかえはできなくなります。</p>'+step+body+'</details>'}
+function doSwap(i){const sl=slotsOf(S.matches,S.players.length);if(sl[i]==null)return;
+  if(S.swapSel==null||S.swapSel===i){S.swapSel=S.swapSel===i?null:i;render();const c=$('#swapcard');if(c)c.scrollIntoView({block:'nearest'});return}
+  const j=S.swapSel,x=sl[i];sl[i]=sl[j];sl[j]=x;
+  S.matches=buildFromSlots(sl);if(isTeam())S.matches.forEach(m=>{m.team=true});
+  S.swapSel=null;S.notice='「'+sl[i]+'」と「'+sl[j]+'」を入れかえました。';upsertHist();save();render();const c=$('#swapcard');if(c)c.scrollIntoView({block:'nearest'})}
 function setupView(){
   const tm=isTeam();
   const sel=(v,list)=>list.map(([k,l])=>'<option value="'+k+'"'+(k===v?' selected':'')+'>'+l+'</option>').join('');
@@ -411,28 +516,42 @@ function setupView(){
   rd('kind','single',S.kind,'個人戦','1人対1人で戦います。')+
   rd('kind','team',S.kind,'団体戦','チーム対チームです。先鋒から大将まで順番に戦い、オーダー表も作ります。')+
   '</fieldset><fieldset style="margin-top:12px"><legend>方式</legend>'+
-  rd('fmt','tournament',S.fmt,'トーナメント(勝ち抜き)','決勝まで最初に組みます。2・4・8・16・32'+(tm?'チーム':'人')+'でないときは、シードを選びます。'+(tm?'同点は代表戦で決めます。':'引き分けは延長戦で決めます。'))+
+  rd('fmt','tournament',S.fmt,'トーナメント(勝ち抜き)','決勝まで最初に組みます。2・4・8・16・32'+(tm?'チーム':'人')+'でないときは、2回戦から出る'+(tm?'チーム':'人')+'ができます(シードは名前の欄の上から最大4'+(tm?'チーム':'人')+')。'+(tm?'同点は代表戦で決めます。':'引き分けは延長戦で決めます。'))+
   rd('fmt','rr',S.fmt,'総当たり(全員と1回ずつ)',tm?'勝ち数で順位を出します。同じ成績の試合は引き分けです。':'勝ち数で順位を出します。引き分けもあります。')+
   '</fieldset>'+(tm?'<div style="margin-top:12px"><label for="pos">1チームの人数</label><select id="pos">'+sel(S.pos,[[3,'3人制(先鋒・中堅・大将)'],[5,'5人制(先鋒・次鋒・中堅・副将・大将)']])+'</select></div>':'')+'</section>'+
   '<section class="card"><h2>2. '+(tm?'チームを入れる':'出場者を入れる')+'</h2>'+
-  '<label for="names">'+(tm?'チーム名を1行に1チームずつ(2〜32チーム)':'名前を1行に1人ずつ(2〜32人)')+'</label><p class="muted" style="margin:0 0 6px">所属を入れるときは、名前のあとにかっこで書きます。例)'+(tm?'Aチーム(北浜道場)':'田中 一郎(北浜中)')+'</p>'+
+  seedPickHTML()+'<label for="names">'+(tm?'チーム名を1行に1チームずつ(2〜32チーム)':'名前を1行に1人ずつ(2〜32人)')+'</label><p class="muted" style="margin:0 0 6px">所属を入れるときは、名前のあとにかっこで書きます。例)'+(tm?'Aチーム(北浜道場)':'田中 一郎(北浜中)')+'</p>'+
   '<textarea id="names" rows="7" placeholder="'+(tm?'例)\nAチーム\nBチーム\nCチーム':'例)\n田中 一郎\n佐藤 花\n鈴木 大地')+'">'+esc(S.names)+'</textarea>'+
-  '<button class="link" data-a="sample" type="button">'+(tm?'サンプル4チーム(オーダー入り)を入れて試す':'サンプル8人を入れて試す')+'</button>'+
+  '<button class="link" data-a="sample" type="button">'+(tm?'サンプル4チーム(オーダー入り)を入れて試す':'サンプル8人を入れて試す')+'</button>'+seedModeHTML()+
   (tm?'<p class="muted" style="margin-bottom:0">選手の名前は、対戦表を作ったあとの「オーダー」で入れます。</p>':'')+'</section>'+
   '<section class="card"><h2>3. 試合のきまり</h2><div class="row">'+
   '<div><label for="time">試合時間</label><select id="time">'+sel(S.time,[[60,'1分'],[90,'1分30秒'],[120,'2分'],[150,'2分30秒'],[180,'3分'],[240,'4分'],[300,'5分']])+'</select></div>'+
   '<div><label for="ext">'+(tm?'代表戦':'延長戦')+'の時間</label><select id="ext">'+sel(S.ext,[[30,'30秒'],[60,'1分'],[90,'1分30秒'],[120,'2分']])+'</select></div></div>'+
-  '<label class="opt" style="margin-top:10px"><input type="checkbox" id="shuffle"'+(S.shuffle?' checked':'')+'><span>くじ引き(並び順をシャッフルする)<small>オフにすると、入れた順に表の上から入ります。シードに選んだ人は、どちらでも均等な位置に入ります。</small></span></label>'+
+  '<label class="opt" style="margin-top:10px"><input type="checkbox" id="shuffle"'+(S.shuffle?' checked':'')+'><span>くじ引き(並び順をシャッフルする)<small>オフにすると、入れた順に表の上から入ります。トーナメントのシードの人は、まぜずに四隅に入ります。「紙から写す」のときは、まぜません。</small></span></label>'+
   '<label class="opt" style="margin-top:8px"><input type="checkbox" id="tsuki"'+(S.tsuki?' checked':'')+'><span>突きボタンを表示する<small>小学生は禁止の大会が多いので、ふだんはオフです。</small></span></label></section>'+
   '<button class="primary" data-a="gen" type="button" style="min-height:56px;font-size:18px">対戦表を作る</button>'+seedAskHTML()}
 
+/* 四隅のシードの名前(1回戦の一覧で「シード」と「2回戦から」を分ける) */
+function cornerNames(){if(S.fmt!=='tournament'||!S.players||S.players.length<2)return[];try{const n=S.players.length,sl=slotsOf(S.matches,n);return sl.filter((v,i)=>v!=null&&sl[i^1]==null&&isCornerSlot(n,i))}catch(e){return[]}}
+/* 2026-12-05: 決まり方(本数どおり/判定/不戦勝)と、試合画面を開かずに結果だけ入れる */
+const HOWS={auto:'本数どおり',hantei:'判定',fusen:'不戦勝',only:'勝ちだけ記録'};
+function howSel(){if(false)return '';return '<div class="howsel"><div class="muted">決まり方</div><div class="seg">'+['auto','hantei','fusen'].map(v=>'<button type="button" class="segbtn'+((S.how||'auto')===v?' on':'')+'" aria-pressed="'+((S.how||'auto')===v)+'" data-a="how" data-h="'+v+'">'+HOWS[v]+'</button>').join('')+'</div></div>'}
+function howOf(w){return w!=='d'&&S.how&&S.how!=='auto'?S.how:null}
+function qresHTML(m){if(played(m))return '';
+  if(S.qres!==m.id)return '<button class="link" data-a="qres" data-id="'+m.id+'" type="button">結果だけ入れる(判定・不戦勝など)</button>';
+  const q=S.qhow||'hantei';
+  return '<div class="qres"><div class="muted">決まり方を選んで、勝った方を押してください。</div><div class="seg">'+['hantei','fusen','only'].map(v=>'<button type="button" class="segbtn'+(q===v?' on':'')+'" aria-pressed="'+(q===v)+'" data-a="qhow" data-h="'+v+'">'+HOWS[v]+'</button>').join('')+'</div>'+
+    '<div class="rbtns"><button data-a="qwin" data-id="'+m.id+'" data-w="a" type="button">赤『'+esc(m.a)+'』の勝ち</button><button data-a="qwin" data-id="'+m.id+'" data-w="b" type="button">白『'+esc(m.b)+'』の勝ち</button><button data-a="qresno" type="button">やめる</button></div></div>'}
+/* 1回戦で試合のない人は、1つにまとめて小さく出す(赤白はまだ決まらない) */
+function byeCard(by){if(!by.length)return '';const cn=cornerNames(),u=isTeam()?'チーム':'人';
+  return '<div class="card mc byes"><div class="muted"><b>2回戦から出る'+u+'</b>(この回は試合なし)</div><ul class="byelist">'+by.map(m=>'<li>'+'<span class="bn">'+esc(m.a)+'</span>'+(cn.includes(m.a)?'<span class="chip">シード</span>':'')+'</li>').join('')+'</ul></div>'}
 function matchCard(m){
   const nm=(n,s)=>!n&&m.bye?'<div class="who tbd">なし(2回戦から)</div>':n?'<div class="who '+(s==='a'?'red':'w')+(m.done&&m.winner===s?' win':'')+'"><span class="tg">'+(s==='a'?'赤':'白')+'</span>'+esc(n)+'</div>':'<div class="who tbd">勝者待ち</div>';
   const ready=m.a&&m.b&&!m.done;
   let st='',btn='';
-  if(m.bye){st='<span class="chip">シード</span>'}
+  if(m.bye){st='<span class="chip">'+(cornerNames().includes(m.a)?'シード':'2回戦から')+'</span>'}
   else if(m.done){st='<span class="chip ok">終了 '+esc(scoreText(m))+(m.rep?'(延長)':'')+'</span>';btn='<button data-a="reopen" data-id="'+m.id+'" type="button">結果を直す</button>'}
-  else if(ready){st='<span class="chip go">対戦できます</span>';btn='<button class="primary" data-a="open" data-id="'+m.id+'" type="button">この試合を始める</button>'}
+  else if(ready){st='<span class="chip go">対戦できます</span>';btn='<button class="primary" data-a="open" data-id="'+m.id+'" type="button">この試合を始める</button>'+qresHTML(m)}
   else st='<span class="chip">前の試合待ち</span>';
   return '<div class="card mc">'+(S.fmt==='rr'?'<div class="muted">'+(m.po?'':'第'+(m.idx+1)+'試合 ')+st+'</div>':'<div class="muted">'+st+'</div>')+
     '<div class="vs">'+nm(m.a,'a')+'<i>対</i>'+nm(m.b,'b')+'</div>'+
@@ -445,10 +564,11 @@ function bracketView(){
   if(S.fmt==='tournament'){const f=ms[ms.length-1];if(f&&f.done)h+='<div class="champ"><small>優勝</small><b>'+esc(winnerName(f))+'</b></div>'}
   const nx=ms.find(m=>m.a&&m.b&&!m.done);
   if(nx)h+='<div class="card next"><h2>次の試合</h2>'+matchCard(nx).replace('class="card mc"','class="mc"')+'</div>';
-  if(bkTree())h+='<div class="card"><h2>トーナメント表</h2><div class="bkwrap"><canvas id="bkc" role="img" aria-label="トーナメント表"></canvas></div><p class="muted">勝ち上がった線が赤になります。指で広げると大きく見られます。</p><button data-a="img" data-k="bracket" type="button" style="width:100%">トーナメント表を画像で保存</button>'+imgPreview('bracket')+'</div>';
+  if(bkTree())h+='<div class="card"><h2>トーナメント表</h2><div class="bkwrap"><canvas id="bkc" role="img" aria-label="トーナメント表"></canvas></div><p class="muted">勝ち上がった線が赤になります。指で広げると大きく見られます。</p><button data-a="img" data-k="bracket" type="button" style="width:100%">トーナメント表を画像で保存</button>'+imgPreview('bracket')+'</div>'+swapHTML();
   const rounds=[...new Set(ms.map(m=>m.round))];
   rounds.forEach(r=>{const list=ms.filter(m=>m.round===r);if(S.fmt==='tournament'&&r===1&&list.every(m=>m.bye))return;
-    h+='<section class="round"><h2>'+roundLabel(r)+'</h2>'+list.map(matchCard).join('')+'</section>'});
+    const by=S.fmt==='tournament'&&r===1?list.filter(m=>m.bye):[],l0=by.length?list.filter(m=>!m.bye):list;
+    h+='<section class="round"><h2>'+roundLabel(r)+'</h2>'+l0.map(matchCard).join('')+byeCard(by)+'</section>'});
   h+=S.cr?'<div class="card"><p style="margin-top:0"><b>対戦表・オーダー・結果がすべて消えます。</b>よろしいですか?</p><div class="row"><button class="danger" data-a="reset2" type="button">作り直す</button><button data-a="reset0" type="button">やめる</button></div></div>'
     :'<button data-a="reset1" type="button">対戦表を作り直す</button>';
   return h}
@@ -459,6 +579,7 @@ function markInfo(b,s){
   const out=[];b.ev.forEach(e=>{if(e.s===s&&e.t!=='h')out.push(MK[e.t])});
   const p=pts(b),hp=Math.floor((s==='a'?p.hb:p.ha)/2);for(let i=0;i<hp;i++)out.push('反');
   const txt=out.join('');
+  if(b.done&&b.winner===s&&b.how)return{txt:b.how==='fusen'?'不':b.how==='hantei'?txt+'判':(txt||'勝'),win:true};
   if(b.done&&b.winner===s)return{txt:txt||'判',win:true};
   if(b.done&&b.winner==='d')return{txt:txt||'×',win:false};
   return{txt,win:false}}
@@ -499,7 +620,7 @@ function teamView(m){
       h+='<div class="row" style="margin-bottom:10px"><div><label for="rpa">赤の代表</label><select id="rpa">'+mem(m.a,m.oa)+'</select></div><div><label for="rpb">白の代表</label><select id="rpb">'+mem(m.b,m.ob)+'</select></div></div><button class="primary" data-a="mkrep" type="button" style="width:100%;margin-bottom:10px">代表戦(一本勝負)を始める</button>'}
     else if(rep&&!rep.done)h+='<p class="muted" style="margin-top:0">代表戦がまだ終わっていません。上の「代表戦」の「試合をする」を押してください。</p>';
     const bt=(w,l)=>'<button class="'+(sg.w===w?'suggest':'')+'" data-a="twin" data-w="'+w+'" type="button">'+l+'</button>';
-    h+='<div class="rbtns">'+bt('a','赤『'+esc(m.a)+'』の勝ちで確定')+bt('b','白『'+esc(m.b)+'』の勝ちで確定')+(S.fmt==='rr'?bt('d','引き分けで確定'):'')+'</div></div>'}
+    h+=howSel()+'<div class="rbtns">'+bt('a','赤『'+esc(m.a)+'』の勝ちで確定')+bt('b','白『'+esc(m.b)+'』の勝ちで確定')+(S.fmt==='rr'?bt('d','引き分けで確定'):'')+'</div></div>'}
   return h}
 
 function matchView(){
@@ -538,7 +659,7 @@ function matchView(){
     const nA=inBout?m.a:m0.a,nB=inBout?m.b:m0.b;
     const bt=(w,l)=>'<button class="'+(sg&&sg.w===w?'suggest':'')+'" data-a="win" data-w="'+w+'" type="button">'+l+'</button>';
     h+='<div class="card result"><h2>'+(inBout?'この試合の結果':'試合の結果')+'</h2>'+(sg?'<div class="sugg">'+esc(sg.txt)+'</div>':'<p class="muted" style="margin-top:0">結果が決まったら、下のボタンで確定します。</p>')+
-    '<div class="rbtns">'+bt('a','赤『'+esc(nA)+'』の勝ちで確定')+bt('b','白『'+esc(nB)+'』の勝ちで確定')+(canDraw?bt('d','引き分けで確定'):'')+
+    howSel()+'<div class="rbtns">'+bt('a','赤『'+esc(nA)+'』の勝ちで確定')+bt('b','白『'+esc(nB)+'』の勝ちで確定')+(canDraw?bt('d','引き分けで確定'):'')+
     (!inBout&&!m.rep&&p.a===p.b?'<button data-a="rep" type="button">同点なので延長戦(一本勝負)をする</button>':'')+'</div></div>'}
   return h}
 
@@ -675,7 +796,7 @@ function bkTree(){const f=finalM();return f?bracketTree(S.matches,f):null}
 function bkLeaves(nd,out){if(!nd)return out;if(nd.leaf)out.push(nd);else nd.kids.forEach(k=>bkLeaves(k,out));return out}
 const affOf=n=>(S.affs&&S.affs[n])||'';
 function bkWidth(){const tr=bkTree();return tr&&bkLeaves(tr,[]).length>8?1200:1000}
-function bkMark(m,s){if(!m.done||m.winner==null)return '';
+function bkMark(m,s){if(!m.done||m.winner==null)return '';if(m.how==='fusen')return m.winner===s?'不':'';
   if(m.team){const st=stat(m),n=s==='a'?st.fa:st.fb;return String(n)+(tstat(m).rep&&m.winner===s?'代':'')}
   return markInfo(m,s).txt}
 function drawBracket(ctx,Wd){
@@ -696,7 +817,7 @@ function drawBracket(ctx,Wd){
   const sides=two?[[tr.kids[0],1],[tr.kids[1],-1]]:[[tr,1]];
   let rows=0;
   sides.forEach(([nd,dir])=>{const ls=bkLeaves(nd,[]);rows=Math.max(rows,ls.length);
-    ls.forEach((l,i)=>{l.y=top+(i+0.5)*rowH;l.x=dir>0?xL:Wd-xL;l.dir=dir});place(nd,dir)});
+    ls.forEach((l,i)=>{l.sh=0;l.y=top+(i+0.5)*rowH;l.x=dir>0?xL+l.sh:Wd-xL-l.sh;l.dir=dir});place(nd,dir)});
   if(two){const [ka,kb]=tr.kids,cx=Wd/2,m=tr.m;
     [[ka,'a',1],[kb,'b',-1]].forEach(([k,sd,dir])=>{const w=m.done&&m.winner===sd;segs.push([k.x,k.y,cx,k.y,w]);
       const mk=bkMark(m,sd);if(mk)marks.push([mk,dir>0?cx-5:cx+5,k.y-11,dir>0?'right':'left',w])});
@@ -705,11 +826,12 @@ function drawBracket(ctx,Wd){
   const lab=(r,x)=>ctext(ctx,roundLabel(r),x,top-16,cw-4,14,'700','#666');
   for(let r=1;r<=(two?RN-1:RN);r++){lab(r,(X(r-1,1)+X(r,1))/2);if(two)lab(r,(X(r-1,-1)+X(r,-1))/2)}
   if(two)lab(RN,Wd/2);
-  all.forEach(l=>{const nm=l.name||'',af=affOf(nm),noW=34,room=nameW-noW-14;
-    if(l.dir>0){ctext(ctx,String(l.no),xL-6,l.y,noW,16,'700','#555','right');
-      const w=ctext(ctx,nm,30,l.y,af?room*0.62:room,19,'700','#111','left');if(af)ctext(ctx,'('+af+')',30+w+4,l.y,room-w-4,15,'500','#555','left')}
-    else{ctext(ctx,String(l.no),Wd-xL+6,l.y,noW,16,'700','#555','left');
-      const x0=Wd-xL+6+noW+4;const w=ctext(ctx,nm,x0,l.y,af?room*0.62:room,19,'700','#111','left');if(af)ctext(ctx,'('+af+')',x0+w+4,l.y,Wd-30-(x0+w+4),15,'500','#555','left')}});
+  /* 名前は1列にそろえる。2回戦から出る人は、名前から2回戦の山まで横線をのばす */
+  all.forEach(l=>{const nm=l.name||'',af=affOf(nm),noW=34,room=nameW-noW-14,sh=l.sh||0;
+    if(l.dir>0){ctext(ctx,String(l.no),xL+sh-6,l.y,noW,16,'700','#555','right');
+      const w=ctext(ctx,nm,30+sh,l.y,af?room*0.62:room,19,'700','#111','left');if(af)ctext(ctx,'('+af+')',30+sh+w+4,l.y,room-w-4,15,'500','#555','left')}
+    else{ctext(ctx,String(l.no),Wd-xL-sh+6,l.y,noW,16,'700','#555','left');
+      const x0=Wd-xL-sh+6+noW+4;const w=ctext(ctx,nm,x0,l.y,af?room*0.62:room,19,'700','#111','left');if(af)ctext(ctx,'('+af+')',x0+w+4,l.y,Wd-30-(x0+w+4),15,'500','#555','left')}});
   ctx.lineCap='square';
   [false,true].forEach(red=>{ctx.strokeStyle=red?'#d0312d':'#444';ctx.lineWidth=red?3.5:1.6;
     segs.filter(q=>!!q[4]===red).forEach(q=>{ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[2],q[3]);ctx.stroke()})});
@@ -886,7 +1008,7 @@ function guideView(){
   const sec=(title,body,open)=>'<details class="card gd"'+(open?' open':'')+'><summary><h2>'+title+'</h2></summary>'+body+'</details>';
   return '<div class="card"><h2>ガイド</h2><p class="muted" style="margin:0">見出しを押すと、くわしい説明が開きます。</p></div>'+
   sec('まずはここから(基本の流れ)','<ol class="plain"><li>「対戦表」で、大会名・試合場・個人戦か団体戦・トーナメントか総当たりを選びます。</li><li>名前を1行に1人(1チーム)ずつ入れて、「対戦表を作る」を押します。</li><li>団体戦は「オーダー」で、チームごとの出場順を入れます。</li><li>「この試合を始める」を押すと、タイマーとスコアの画面になります。団体戦は、先鋒から順に「試合をする」を押します。</li><li>審判が「一本」と判定したら、その選手の技のボタンを押します。</li><li>勝負がついたら「勝ちで確定」を押します。勝った人は、次の試合に自動で入ります。</li><li>最後に「結果」から、文章や画像でLINEに送れます。</li></ol>',true)+
-  sec('トーナメントの作り方とシード','<ol class="plain"><li>決勝までの組み合わせは、最初に全部決まります。</li><li>「くじ引き」がオンなら並び順をまぜます。オフなら、入れた順に表の上から入ります。</li><li>人数が2・4・8・16・32人でないときは、「シードを選んでください」と出ます。シード(1回戦がなく、2回戦から出る人)を、言われた人数だけ押して選びます。もう一度押すと取り消せます。</li><li>選んだ人は、表全体に均等に入ります。</li><li>結果をまちがえたときは、対戦表の「結果を直す」で直せます。次の試合がもう始まっているときは直せません。</li></ol>')+
+  sec('トーナメントの作り方とシード','<ol class="plain"><li>決勝までの組み合わせは、最初に全部決まります。</li><li>「くじ引き」がオンなら並び順をまぜます。オフなら、入れた順に表の上から入ります。</li><li>人数が2・4・8・16・32人でないときは、1回戦がなく2回戦から出る人ができます。例えば10人なら、1回戦は4人(2試合)だけで、残りの6人は2回戦からです。このうち上の4人が四隅のシード、2人は人数の都合で2回戦からになります。</li><li>剣道のトーナメントの決め方に合わせて、名前の欄の上から4人(ベスト4)が表の四隅に入ります(1番目は左上、2番目は右下、3番目は右上、4番目は左下)。9人以上なら、5〜8番目(ベスト8)も、4つのブロックのもう一方のはじに入ります。ほかの人は入れた順に上から入ります。人数の都合で、シードでなくても2回戦から出る人がいます。どの行がそうなるかは、名前の欄の下に出ます。</li><li>対戦表を作ったあと、試合を始める前なら、対戦表の「並びを入れかえる」で、名前を2つ押してその2人の場所を入れかえられます。</li><li>トーナメントは、名前の欄の上で「自分で作る」か「紙から写す」を選びます。紙のトーナメント表をそのまま写すときは「紙から写す」を押します。名前の欄の順が、そのまま表の上からの並びになります(くじ引きはしません)。どの行が2回戦からになるかは、名前の欄の下に出ます。</li><li>結果をまちがえたときは、対戦表の「結果を直す」で直せます。次の試合がもう始まっているときは直せません。</li></ol>')+
   sec('所属(学校・道場名)を入れる','<ul class="plain"><li>名前のあとに、かっこで書きます。例)<b>田中 一郎(北浜中)</b></li><li>かっこは全角でも半角でもかまいません。入れなくても使えます。</li><li>所属は、トーナメント表とその画像に出ます。試合中の画面には名前だけが出ます。</li></ul>')+
   sec('トーナメント表(山型の表)','<ul class="plain"><li>「対戦表」タブの上の方に出ます。勝ち上がった人の線が赤くなり、線の横に決まり技(メ・コ・ド・ツ・反・判)が出ます。団体戦は勝者数が出ます。</li><li>8人以下は左から右へ、9人以上は左右に分かれて、まん中が決勝です。</li><li>文字が小さいときは、指で広げると大きく見られます。</li><li>「トーナメント表を画像で保存」で画像にできます。LINEの写真ボタンから送れます。</li></ul>')+
   sec('試合場ごとに大会を準備する','<ol class="plain"><li>大会名と試合場(第1〜第8試合場)を選んで、対戦表を作ります。</li><li>次の試合場の分は、「大会」タブの「新しい大会を準備する」を押して、同じように作ります。前の大会は「大会」タブに残ります。</li><li>当日は「大会」タブで、使う大会の「この大会に切り替える」を押します。</li><li>最後まで終わった大会は「履歴」タブに移ります。</li></ol><p class="muted" style="margin-bottom:0">大会は、この端末の中にだけ残ります。試合場ごとに別のスマホを使うときは、次の「共有コード」で配ります。</p>')+
