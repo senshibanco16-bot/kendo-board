@@ -160,6 +160,17 @@ table.mx td.dr b{color:var(--muted)}
 .cir{display:inline-block;border:2px solid var(--red);border-radius:999px;padding:0 8px;line-height:1.5;color:var(--red)}
 .board.ot td{height:46px;font-weight:700}
 .board.ot td:first-child{text-align:left}
+.seedbtn{display:flex;align-items:center;gap:8px;width:100%;margin-top:8px;min-height:52px;font-size:17px}
+.seedbtn.on{background:var(--red-soft);border-color:var(--red)}
+.bkwrap{overflow:auto;-webkit-overflow-scrolling:touch}
+.bkwrap canvas{width:100%;height:auto;display:block;background:#fff;border:1px solid var(--line);border-radius:8px}
+details.gd>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+details.gd>summary::-webkit-details-marker{display:none}
+details.gd>summary h2{margin:0}
+details.gd>summary::after{content:'＋';font-weight:900;color:var(--accent)}
+details.gd[open]>summary::after{content:'－'}
+details.gd[open]>summary{margin-bottom:10px}
+details.gd li{margin-bottom:6px}
 @media (prefers-reduced-motion:reduce){button:active{transform:none}}
 </style>
 </head>
@@ -178,12 +189,14 @@ const $=(s,r=document)=>r.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const W={m:'面',k:'小手',d:'胴',t:'突き'};
 
-function fresh(){return{tab:'bracket',kind:'single',fmt:'tournament',pos:3,shuffle:true,time:120,ext:60,tsuki:false,names:'',matches:[],players:[],orders:{},event:'',sample:false,started:false,cur:null,bout:null,notice:'',cr:false,history:[],tid:0,hview:null,hdel:null}}
+function fresh(){return{tab:'bracket',kind:'single',fmt:'tournament',pos:3,shuffle:true,time:120,ext:60,tsuki:false,names:'',matches:[],players:[],orders:{},event:'',sample:false,started:false,cur:null,bout:null,notice:'',cr:false,history:[],tid:0,hview:null,hdel:null,affs:{},seedAsk:null,court:'',evdel:null,share:null,imp:null}}
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&Array.isArray(j.matches))return Object.assign(fresh(),j)}catch(e){}return fresh()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 let S=load();
-S.cur=null;S.bout=null;S.hview=null;S.hdel=null;if(!Array.isArray(S.history))S.history=[];if(S.tab==='match')S.tab='bracket';
+S.cur=null;S.bout=null;S.hview=null;S.hdel=null;S.seedAsk=null;S.evdel=null;S.share=null;S.imp=null;if(!Array.isArray(S.history))S.history=[];if(!S.affs)S.affs={};if(S.tab==='match')S.tab='bracket';
 const isTeam=()=>S.kind==='team';
+const courtName=c=>c?'第'+c+'試合場':'';
+const evPre=()=>[courtName(S.court),S.event].filter(Boolean).join(' ')+(S.court||S.event?' ':'');
 function posNames(){return S.pos===5?['先鋒','次鋒','中堅','副将','大将']:['先鋒','中堅','大将']}
 
 /* ---------- timer ---------- */
@@ -216,6 +229,26 @@ function buildT(names){
   while(prev>1){const cnt=prev/2,st=ms.length;for(let i=0;i<cnt;i++){const m=newM(id++,r,i,null,null);m.srcA=ps+2*i;m.srcB=ps+2*i+1;ms.push(m)}ps=st;prev=cnt;r++}
   ms.filter(m=>m.round===1&&!m.b).forEach(m=>{m.winner='a';m.done=true;m.bye=true;advance(ms,m)});
   return ms}
+/* 2026-12-05: シードはおとなが選び、標準のシード位置に均等に置く。ほかは入れた順(くじ引きならまぜた順) */
+function parseEntry(line){const s=String(line==null?'':line).trim();const m=s.match(/^(.*?)\s*[（(]\s*([^（）()]*?)\s*[）)]\s*$/);if(m&&m[1].trim())return{n:m[1].trim(),aff:m[2]};return{n:s,aff:''}}
+function bracketSize(n){let p=1;while(p<n)p*=2;return p}
+function seedCount(n){return n<2?0:bracketSize(n)-n}
+function seedOrder(p){let a=[1];while(a.length<p){const L=a.length*2,b=[];a.forEach(x=>{b.push(x,L+1-x)});a=b}return a}
+function bracketSlots(names,seeds){const n=names.length,P=bracketSize(n),ord=seedOrder(P),slots=new Array(P),seedPos=[],other=[];
+  for(let k=0;k<P;k+=2){const ea=ord[k]>n,eb=ord[k+1]>n;if(ea){slots[k]=null;seedPos.push(k+1)}else if(eb){slots[k+1]=null;seedPos.push(k)}else other.push(k,k+1)}
+  const sd=names.filter(x=>seeds.includes(x)),rest=names.filter(x=>!seeds.includes(x));
+  seedPos.forEach((q,i)=>{slots[q]=sd[i]});other.forEach((q,i)=>{slots[q]=rest[i]});return slots}
+function checkSeeds(names,seeds){seeds=seeds||[];if(new Set(seeds).size!==seeds.length||seeds.some(x=>!names.includes(x)))return false;return seeds.length===seedCount(names.length)}
+function buildFixed(names,seeds){seeds=seeds||[];if(!checkSeeds(names,seeds))return null;
+  const slots=bracketSlots(names,seeds),P=slots.length,ms=[];let prev=[];
+  for(let k=0;k<P/2;k++){const a=slots[2*k],b=slots[2*k+1];let m;
+    if(a==null||b==null){m=newM(ms.length,1,k,a==null?b:a,null);m.winner='a';m.done=true;m.bye=true}else m=newM(ms.length,1,k,a,b);ms.push(m);prev.push(m)}
+  for(let r=2;prev.length>1;r++){const cur=[];for(let j=0;j<prev.length/2;j++){const x=newM(ms.length,r,j,null,null);x.srcA=prev[2*j].id;x.srcB=prev[2*j+1].id;ms.push(x);cur.push(x)}prev=cur}
+  ms.forEach(q=>{if(q.bye)advance(ms,q)});return ms}
+function bracketTree(ms,f){const byId={};ms.forEach(m=>{byId[m.id]=m});
+  const node=m=>{if(!m)return null;if(m.bye)return m.srcA!=null?node(byId[m.srcA]):{leaf:true,name:m.a};
+    return{m,kids:[m.srcA!=null?node(byId[m.srcA]):{leaf:true,name:m.a},m.srcB!=null?node(byId[m.srcB]):{leaf:true,name:m.b}]}};
+  return node(f)}
 function buildRR(names){
   const p=names.slice();if(p.length%2)p.push(null);const n=p.length,ms=[];let id=0;
   for(let r=0;r<n-1;r++){for(let i=0;i<n/2;i++){const a=p[i],b=p[n-1-i];if(a&&b)ms.push(newM(id++,r+1,ms.length,a,b))}p.splice(1,0,p.pop())}
@@ -269,19 +302,23 @@ function readForm(){
   S.time=+$('#time').value;S.ext=+$('#ext').value}
 function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 const SAMPLE_T=['Aチーム','Bチーム','Cチーム','Dチーム'];
-function generate(){
+function generate(seeds){
   readForm();
   const tm=isTeam(),unit=tm?'チーム':'人';
-  const names=S.names.split(/\n/).map(s=>s.trim()).filter(Boolean);
+  const ents=S.names.split(/\n/).map(s=>s.trim()).filter(Boolean).map(parseEntry);
+  let names=ents.map(e=>e.n);const affs={};ents.forEach(e=>{if(e.aff)affs[e.n]=e.aff});S.seedAsk=null;
   if(names.length<2){S.notice='2'+unit+'以上入れてください(1行に1'+(tm?'チーム':'人')+')。';return render()}
   if(names.length>32){S.notice='多すぎます。32'+unit+'までにしてください。';return render()}
   if(new Set(names).size!==names.length){S.notice='同じ名前があります。「'+(tm?'Aチーム':'田中')+'A」「'+(tm?'Aチーム':'田中')+'B」のように区別してください。';return render()}
+  /* トーナメントでシードが要るときは、先にシードを選んでもらう */
+  const need=S.fmt==='tournament'?seedCount(names.length):0;
+  if(need>0&&!(seeds&&checkSeeds(names,seeds))){S.seedAsk={names,need,sel:[]};S.notice='';render();const c=$('#seedask');if(c)c.scrollIntoView({block:'start'});return}
   const sample=tm&&S.sample&&names.length===4&&SAMPLE_T.every(x=>names.includes(x));
-  if(S.shuffle)shuffle(names);
-  S.players=names;S.matches=S.fmt==='rr'?buildRR(names):buildT(names);
+  if(S.shuffle)names=shuffle(names.slice());
+  S.players=names;S.affs=affs;S.matches=S.fmt==='rr'?buildRR(names):buildFixed(names,need>0?seeds:[]);
   S.orders={};
   if(tm){S.matches.forEach(m=>{m.team=true});names.forEach(n=>{const o=[];for(let i=0;i<S.pos+2;i++)o.push('');if(sample)for(let i=0;i<S.pos;i++)o[i]=n.replace('チーム','')+'-'+(i+1);S.orders[n]=o})}
-  S.started=true;S.tid=Date.now();S.cur=null;S.bout=null;S.cr=false;
+  S.started=true;S.tid=Date.now();S.cur=null;S.bout=null;S.cr=false;upsertHist();
   S.tab=tm?'order':'bracket';S.notice=tm?'対戦表を作りました。次に、各チームのオーダーを入力してください。':'対戦表を作りました。';save();render();window.scrollTo(0,0)}
 function openM(id){stopT();const m=S.matches[id];S.bout=null;if(m.po){S.cur=id;S.tab='match';openBout(0);return}if(m.team)initTeam(m);else if(m.left==null)m.left=m.rep?S.ext:S.time;S.cur=id;S.tab='match';render();window.scrollTo(0,0)}
 function openBout(i){stopT();const m=curM(),b=m.bouts[i];if(b.left==null)b.left=b.rep?S.ext:S.time;S.bout=i;render();window.scrollTo(0,0)}
@@ -299,7 +336,22 @@ function copyTo(text,ta,dt){const a=$(ta);if(a){a.value=text}
 function act(a,b){
   const u=cur(),m=curM();
   switch(a){
-    case 'tab':if(b.dataset.t!=='match')stopT();S.tab=b.dataset.t;if(S.tab==='history'){upsertHist();S.hview=null;S.hdel=null;save()}render();window.scrollTo(0,0);break;
+    case 'tab':if(b.dataset.t!=='match')stopT();S.tab=b.dataset.t;if(S.tab==='history'||S.tab==='events'){upsertHist();S.hview=null;S.hdel=null;S.evdel=null;S.share=null;S.imp=null;save()}render();window.scrollTo(0,0);break;
+    case 'seedtog':{const a2=S.seedAsk;if(!a2)break;const nm=a2.names[+b.dataset.i],i2=a2.sel.indexOf(nm);if(i2>=0)a2.sel.splice(i2,1);else if(a2.sel.length<a2.need)a2.sel.push(nm);render();break}
+    case 'seedok':{const a2=S.seedAsk;if(a2&&a2.sel.length===a2.need)generate(a2.sel.slice());break}
+    case 'seedno':S.seedAsk=null;render();break;
+    case 'evnew':evNew();break;
+    case 'evswitch':evSwitch(+b.dataset.id);break;
+    case 'evdel1':S.evdel=+b.dataset.id;render();break;
+    case 'evdel0':S.evdel=null;render();break;
+    case 'evdel2':{const id=+b.dataset.id;if(id===S.tid&&S.started){S.evdel=null;S.notice='いま使っている大会は消せません。先に別の大会に切り替えてください。';render();break}S.history=S.history.filter(x=>x.id!==id);S.evdel=null;save();render();break}
+    case 'share':makeShare(+b.dataset.id);break;
+    case 'shareclose':S.share=null;render();break;
+    case 'sharecopy':if(S.share)copyTo(S.share.msg,'#sharetx','#sharedt');break;
+    case 'imp':doImport();break;
+    case 'impreplace':impFinish(true);break;
+    case 'impadd':impFinish(false);break;
+    case 'impno':S.imp=null;render();break;
     case 'sample':readForm();if(isTeam()){S.names=SAMPLE_T.join('\n');S.sample=true}else{S.names=['田中 一郎','佐藤 花','鈴木 大地','高橋 美咲','伊藤 蓮','渡辺 葵','山本 陽斗','中村 結衣'].join('\n');S.sample=false}render();break;
     case 'gen':generate();break;
     case 'open':openM(+b.dataset.id);break;
@@ -324,7 +376,7 @@ function act(a,b){
     case 'beep':initAudio();beep();break;
     case 'reset1':S.cr=true;render();break;
     case 'reset0':S.cr=false;render();break;
-    case 'reset2':stopT();upsertHist();Object.assign(S,{matches:[],players:[],orders:{},started:false,cur:null,bout:null,cr:false,tab:'bracket'});save();render();break;
+    case 'reset2':stopT();if(S.matches.some(m=>m.done&&!m.bye))upsertHist();else S.history=S.history.filter(x=>x.id!==S.tid);Object.assign(S,{matches:[],players:[],orders:{},affs:{},started:false,cur:null,bout:null,cr:false,tab:'bracket'});save();render();break;
     case 'img':makeImg(b.dataset.k);break;
     case 'imgsave':saveImg();break;
     case 'copy':copyTo(inCtx(exportText),'#exp','#expd');break;
@@ -336,41 +388,49 @@ function act(a,b){
     case 'copyord':copyTo(inCtx(orderText),'#expo','#expod');break;
   }}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b)act(b.dataset.a,b)});
-document.addEventListener('change',e=>{const n=e.target.name;if(n==='kind'||n==='fmt'){readForm();render()}});
+document.addEventListener('change',e=>{const n=e.target.name;if(n==='kind'||n==='fmt'){readForm();render()}else if(e.target.id==='court'){S.court=e.target.value;if(S.started)upsertHist();save()}});
 document.addEventListener('input',e=>{const t=e.target,d=t.dataset;
   if(d.ot!==undefined){const tm=S.players[+d.ot];if(tm===undefined)return;const o=S.orders[tm]=S.orders[tm]||[];o[+d.op]=t.value;save()}
   else if(d.mo){const m=curM();if(!m||!m.bouts)return;const i=+d.i,arr=d.mo==='a'?m.oa:m.ob;arr[i]=t.value;syncBouts(m);const el=document.querySelector('[data-bn="'+d.mo+i+'"]');if(el)el.textContent=m.bouts[i][d.mo];const bd=document.querySelector('[data-bd="'+d.mo+i+'"]');if(bd)bd.textContent=(arr[i]||'').trim();save()}
-  else if(t.id==='event'){S.event=t.value;save()}});
+  else if(t.id==='event'){S.event=t.value;if(S.started)upsertHist();save()}});
 
 /* ---------- views ---------- */
+function evInfoHTML(title){
+  const opts=['<option value="">なし</option>'].concat([1,2,3,4,5,6,7,8].map(n=>'<option value="'+n+'"'+(String(S.court)===String(n)?' selected':'')+'>第'+n+'試合場</option>')).join('');
+  return '<section class="card"><h2>'+title+'</h2><div class="row"><div><label for="event">大会名(あれば)</label><input type="text" id="event" class="txt" value="'+esc(S.event)+'" placeholder="例)○○杯 剣道大会" autocomplete="off"></div>'+
+    '<div><label for="court">試合場</label><select id="court">'+opts+'</select></div></div><p class="muted" style="margin:6px 0 0">試合場ごとに大会を分けて準備できます。名前と試合場は、表や画像の見出しに出ます。</p></section>'}
+function seedAskHTML(){const a=S.seedAsk;if(!a)return '';const u=isTeam()?'チーム':'人';
+  return '<section class="card next" id="seedask"><h2>シードを選んでください</h2><p class="muted" style="margin-top:0">'+a.names.length+u+'なので、シード(2回戦から出る'+u+')が'+a.need+u+'います。シードにする'+u+'を'+a.need+u+'押してください。もう一度押すと取り消せます。選んだ'+u+'は、表全体に均等に入ります。</p>'+
+    a.names.map((n,i)=>{const on=a.sel.includes(n);return '<button type="button" class="seedbtn'+(on?' on':'')+'" aria-pressed="'+on+'" data-a="seedtog" data-i="'+i+'">'+(on?'✅ ':'')+esc(n)+'</button>'}).join('')+
+    '<p style="font-weight:700">選んだ数: '+a.sel.length+' / '+a.need+'</p><div class="row"><button class="primary" data-a="seedok" type="button"'+(a.sel.length===a.need?'':' disabled')+'>この'+a.need+u+'をシードにして対戦表を作る</button><button data-a="seedno" type="button">やめる</button></div></section>'}
 function setupView(){
   const tm=isTeam();
   const sel=(v,list)=>list.map(([k,l])=>'<option value="'+k+'"'+(k===v?' selected':'')+'>'+l+'</option>').join('');
   const rd=(n,v,cur,t,sm)=>'<label class="opt"><input type="radio" name="'+n+'" value="'+v+'"'+(cur===v?' checked':'')+'><span>'+t+'<small>'+sm+'</small></span></label>';
-  return '<section class="card"><h2>1. 種別と方式</h2><fieldset><legend>種別</legend>'+
+  return evInfoHTML('0. 大会の名前と試合場')+'<section class="card"><h2>1. 種別と方式</h2><fieldset><legend>種別</legend>'+
   rd('kind','single',S.kind,'個人戦','1人対1人で戦います。')+
   rd('kind','team',S.kind,'団体戦','チーム対チームです。先鋒から大将まで順番に戦い、オーダー表も作ります。')+
   '</fieldset><fieldset style="margin-top:12px"><legend>方式</legend>'+
-  rd('fmt','tournament',S.fmt,'トーナメント(勝ち抜き)','人数が足りない所は不戦勝になります。'+(tm?'同点は代表戦で決めます。':'引き分けは延長戦で決めます。'))+
+  rd('fmt','tournament',S.fmt,'トーナメント(勝ち抜き)','決勝まで最初に組みます。2・4・8・16・32'+(tm?'チーム':'人')+'でないときは、シードを選びます。'+(tm?'同点は代表戦で決めます。':'引き分けは延長戦で決めます。'))+
   rd('fmt','rr',S.fmt,'総当たり(全員と1回ずつ)',tm?'勝ち数で順位を出します。同じ成績の試合は引き分けです。':'勝ち数で順位を出します。引き分けもあります。')+
   '</fieldset>'+(tm?'<div style="margin-top:12px"><label for="pos">1チームの人数</label><select id="pos">'+sel(S.pos,[[3,'3人制(先鋒・中堅・大将)'],[5,'5人制(先鋒・次鋒・中堅・副将・大将)']])+'</select></div>':'')+'</section>'+
   '<section class="card"><h2>2. '+(tm?'チームを入れる':'出場者を入れる')+'</h2>'+
-  '<label for="names">'+(tm?'チーム名を1行に1チームずつ(2〜32チーム)':'名前を1行に1人ずつ(2〜32人)')+'</label>'+
+  '<label for="names">'+(tm?'チーム名を1行に1チームずつ(2〜32チーム)':'名前を1行に1人ずつ(2〜32人)')+'</label><p class="muted" style="margin:0 0 6px">所属を入れるときは、名前のあとにかっこで書きます。例)'+(tm?'Aチーム(北浜道場)':'田中 一郎(北浜中)')+'</p>'+
   '<textarea id="names" rows="7" placeholder="'+(tm?'例)\nAチーム\nBチーム\nCチーム':'例)\n田中 一郎\n佐藤 花\n鈴木 大地')+'">'+esc(S.names)+'</textarea>'+
   '<button class="link" data-a="sample" type="button">'+(tm?'サンプル4チーム(オーダー入り)を入れて試す':'サンプル8人を入れて試す')+'</button>'+
   (tm?'<p class="muted" style="margin-bottom:0">選手の名前は、対戦表を作ったあとの「オーダー」で入れます。</p>':'')+'</section>'+
   '<section class="card"><h2>3. 試合のきまり</h2><div class="row">'+
   '<div><label for="time">試合時間</label><select id="time">'+sel(S.time,[[60,'1分'],[90,'1分30秒'],[120,'2分'],[150,'2分30秒'],[180,'3分'],[240,'4分'],[300,'5分']])+'</select></div>'+
   '<div><label for="ext">'+(tm?'代表戦':'延長戦')+'の時間</label><select id="ext">'+sel(S.ext,[[30,'30秒'],[60,'1分'],[90,'1分30秒'],[120,'2分']])+'</select></div></div>'+
-  '<label class="opt" style="margin-top:10px"><input type="checkbox" id="shuffle"'+(S.shuffle?' checked':'')+'><span>くじ引き(並び順をシャッフルする)</span></label>'+
+  '<label class="opt" style="margin-top:10px"><input type="checkbox" id="shuffle"'+(S.shuffle?' checked':'')+'><span>くじ引き(並び順をシャッフルする)<small>オフにすると、入れた順に表の上から入ります。シードに選んだ人は、どちらでも均等な位置に入ります。</small></span></label>'+
   '<label class="opt" style="margin-top:8px"><input type="checkbox" id="tsuki"'+(S.tsuki?' checked':'')+'><span>突きボタンを表示する<small>小学生は禁止の大会が多いので、ふだんはオフです。</small></span></label></section>'+
-  '<button class="primary" data-a="gen" type="button" style="min-height:56px;font-size:18px">対戦表を作る</button>'}
+  '<button class="primary" data-a="gen" type="button" style="min-height:56px;font-size:18px">対戦表を作る</button>'+seedAskHTML()}
 
 function matchCard(m){
-  const nm=(n,s)=>n?'<div class="who '+(s==='a'?'red':'w')+(m.done&&m.winner===s?' win':'')+'"><span class="tg">'+(s==='a'?'赤':'白')+'</span>'+esc(n)+'</div>':'<div class="who tbd">勝者待ち</div>';
+  const nm=(n,s)=>!n&&m.bye?'<div class="who tbd">なし(2回戦から)</div>':n?'<div class="who '+(s==='a'?'red':'w')+(m.done&&m.winner===s?' win':'')+'"><span class="tg">'+(s==='a'?'赤':'白')+'</span>'+esc(n)+'</div>':'<div class="who tbd">勝者待ち</div>';
   const ready=m.a&&m.b&&!m.done;
   let st='',btn='';
-  if(m.bye){st='<span class="chip">不戦勝</span>'}
+  if(m.bye){st='<span class="chip">シード</span>'}
   else if(m.done){st='<span class="chip ok">終了 '+esc(scoreText(m))+(m.rep?'(延長)':'')+'</span>';btn='<button data-a="reopen" data-id="'+m.id+'" type="button">結果を直す</button>'}
   else if(ready){st='<span class="chip go">対戦できます</span>';btn='<button class="primary" data-a="open" data-id="'+m.id+'" type="button">この試合を始める</button>'}
   else st='<span class="chip">前の試合待ち</span>';
@@ -381,10 +441,11 @@ function matchCard(m){
 function bracketView(){
   if(!S.started)return setupView();
   const ms=S.matches,real=ms.filter(m=>!m.bye),done=real.filter(m=>m.done).length;
-  let h='<div class="card"><div class="stat"><span>'+(isTeam()?'団体戦 '+S.pos+'人制 ・ ':'')+'全 <b>'+real.length+'</b> 試合</span><span>終了 <b>'+done+'</b></span><span>残り <b>'+(real.length-done)+'</b></span></div></div>';
+  let h=evInfoHTML('大会の名前と試合場')+'<div class="card"><div class="stat"><span>'+(isTeam()?'団体戦 '+S.pos+'人制 ・ ':'')+'全 <b>'+real.length+'</b> 試合</span><span>終了 <b>'+done+'</b></span><span>残り <b>'+(real.length-done)+'</b></span></div></div>';
   if(S.fmt==='tournament'){const f=ms[ms.length-1];if(f&&f.done)h+='<div class="champ"><small>優勝</small><b>'+esc(winnerName(f))+'</b></div>'}
   const nx=ms.find(m=>m.a&&m.b&&!m.done);
   if(nx)h+='<div class="card next"><h2>次の試合</h2>'+matchCard(nx).replace('class="card mc"','class="mc"')+'</div>';
+  if(bkTree())h+='<div class="card"><h2>トーナメント表</h2><div class="bkwrap"><canvas id="bkc" role="img" aria-label="トーナメント表"></canvas></div><p class="muted">勝ち上がった線が赤になります。指で広げると大きく見られます。</p><button data-a="img" data-k="bracket" type="button" style="width:100%">トーナメント表を画像で保存</button>'+imgPreview('bracket')+'</div>';
   const rounds=[...new Set(ms.map(m=>m.round))];
   rounds.forEach(r=>{const list=ms.filter(m=>m.round===r);if(S.fmt==='tournament'&&r===1&&list.every(m=>m.bye))return;
     h+='<section class="round"><h2>'+roundLabel(r)+'</h2>'+list.map(matchCard).join('')+'</section>'});
@@ -533,7 +594,7 @@ function matrixHTML(){
   return '<div class="tbl"><table class="mx"><thead><tr><th></th>'+ps.map(p=>'<th>'+esc(p)+'</th>').join('')+'</tr></thead><tbody>'+
     ps.map(a=>'<tr><th scope="row">'+esc(a)+'</th>'+ps.map(b=>cell(a,b)).join('')+'</tr>').join('')+'</tbody></table></div>'}
 function exportText(){
-  const L=['【'+(S.event?S.event+' ':'')+'剣道試合結果】'];
+  const L=['【'+evPre()+'剣道試合結果】'];
   if(S.fmt==='rr'){standings().forEach(r=>L.push(r.rk+'位 '+r.n+'  '+(isTeam()?r.w+'勝'+r.l+'敗'+r.d+'分 (勝者数 '+r.f+'・取得本数 '+r.i+')'+(r.tie&&rrAllDone()?' ※同順位':''):r.w+'勝'+r.d+'分'+r.l+'敗 (取得'+r.f+'本・失'+r.g+'本)')))}
   else{const f=S.matches[S.matches.length-1];if(f&&f.done)L.push('優勝: '+winnerName(f))}
   S.matches.filter(m=>m.done&&!m.bye).forEach(m=>{
@@ -575,7 +636,7 @@ function drawBoard(ctx,x,y,m){
     cy+=bh});
   return cy}
 function drawOrder(ctx,W){
-  let y=drawHeader(ctx,W,(S.event?S.event+' ':'')+'オーダー表');
+  let y=drawHeader(ctx,W,evPre()+'オーダー表');
   if(!isTeam())return y+20;
   const pn=posNames(),rest=(940-190-110-110)/pn.length,cols=[190].concat(pn.map(()=>rest),[110,110]);
   const rows=[['チーム'].concat(pn,['補欠','監督'])].concat(S.players.map(t=>[t].concat(pn.map((p,i)=>ordOf(t,i)),[ordOf(t,S.pos),ordOf(t,S.pos+1)])));
@@ -594,7 +655,7 @@ function drawMatrix(ctx,x,y){
       ctext(ctx,ia+'-'+ib+'本',cx+cw/2,ry+50,cw-8,18,'500','#555')})});
   return y+hh+n*rh}
 function drawResult(ctx,W){
-  let y=drawHeader(ctx,W,(S.event?S.event+' ':'')+'試合結果');
+  let y=drawHeader(ctx,W,evPre()+'試合結果');
   if(S.fmt==='tournament'){const f=S.matches[S.matches.length-1];if(f&&f.done){ctext(ctx,'優勝  '+winnerName(f),W/2,y+30,900,44,'900','#b8322a');y+=80}}
   if(S.fmt==='rr'&&isTeam()){
     const st=standings(),dn2=rrAllDone(),rows=[['順位','チーム','勝','負','分','勝者数','取得本数','備考']].concat(st.map(r=>[r.rk,r.n,r.w,r.l,r.d,r.f,r.i,r.tie?(dn2?'同順位':'同数'):(r.note||'')]));
@@ -608,10 +669,60 @@ function drawResult(ctx,W){
     y=drawGrid(ctx,30,y,[140,230,120,230,220],rows,{left:[1,3,4]})+30}
   if(isTeam()){dn.filter(m=>m.bouts&&!m.po).forEach(m=>{ctext(ctx,roundLabel(m.round)+'  '+m.a+' '+scoreText(m)+' '+m.b,30,y+16,900,26,'900','#1f3a6e','left');y=drawBoard(ctx,30,y+40,m)+34})}
   return y}
+/* ---------- トーナメント表(山型)。9人以上は左右に分けて中央が決勝 ---------- */
+function finalM(){return S.fmt==='tournament'&&S.matches.length?S.matches[S.matches.length-1]:null}
+function bkTree(){const f=finalM();return f?bracketTree(S.matches,f):null}
+function bkLeaves(nd,out){if(!nd)return out;if(nd.leaf)out.push(nd);else nd.kids.forEach(k=>bkLeaves(k,out));return out}
+const affOf=n=>(S.affs&&S.affs[n])||'';
+function bkWidth(){const tr=bkTree();return tr&&bkLeaves(tr,[]).length>8?1200:1000}
+function bkMark(m,s){if(!m.done||m.winner==null)return '';
+  if(m.team){const st=stat(m),n=s==='a'?st.fa:st.fb;return String(n)+(tstat(m).rep&&m.winner===s?'代':'')}
+  return markInfo(m,s).txt}
+function drawBracket(ctx,Wd){
+  let y=drawHeader(ctx,Wd,evPre()+'トーナメント表');
+  const tr=bkTree(),f=finalM();
+  if(!tr||tr.leaf){ctext(ctx,'この大会は、トーナメント表を描けません。',30,y+20,Wd-60,22,'700','#555','left');return y+50}
+  if(f.done){const wn=winnerName(f),af=affOf(wn);ctext(ctx,'優勝  '+wn+(af?'('+af+')':''),Wd/2,y+22,Wd-60,34,'900','#b8322a');y+=56}
+  const RN=f.round,rowH=46,all=bkLeaves(tr,[]);all.forEach((l,i)=>{l.no=i+1});
+  const two=all.length>8,nameW=two?270:400,xL=30+nameW,top=y+36;
+  const cw=two?(Wd/2-xL)/RN:(Wd-30-70-xL)/RN;
+  const X=(r,dir)=>dir>0?xL+r*cw:Wd-(xL+r*cw);
+  const segs=[],marks=[];
+  function place(nd,dir){if(nd.leaf)return;nd.kids.forEach(k=>place(k,dir));
+    const m=nd.m,[ka,kb]=nd.kids;nd.x=X(m.round,dir);nd.y=(ka.y+kb.y)/2;
+    [[ka,'a'],[kb,'b']].forEach(([k,sd])=>{const w=m.done&&m.winner===sd;
+      segs.push([k.x,k.y,nd.x,k.y,w],[nd.x,k.y,nd.x,nd.y,w]);
+      const mk=bkMark(m,sd);if(mk)marks.push([mk,dir>0?nd.x-5:nd.x+5,k.y-11,dir>0?'right':'left',w])})}
+  const sides=two?[[tr.kids[0],1],[tr.kids[1],-1]]:[[tr,1]];
+  let rows=0;
+  sides.forEach(([nd,dir])=>{const ls=bkLeaves(nd,[]);rows=Math.max(rows,ls.length);
+    ls.forEach((l,i)=>{l.y=top+(i+0.5)*rowH;l.x=dir>0?xL:Wd-xL;l.dir=dir});place(nd,dir)});
+  if(two){const [ka,kb]=tr.kids,cx=Wd/2,m=tr.m;
+    [[ka,'a',1],[kb,'b',-1]].forEach(([k,sd,dir])=>{const w=m.done&&m.winner===sd;segs.push([k.x,k.y,cx,k.y,w]);
+      const mk=bkMark(m,sd);if(mk)marks.push([mk,dir>0?cx-5:cx+5,k.y-11,dir>0?'right':'left',w])});
+    if(Math.abs(ka.y-kb.y)>1)segs.push([cx,ka.y,cx,kb.y,false])}
+  else segs.push([tr.x,tr.y,tr.x+50,tr.y,f.done]);
+  const lab=(r,x)=>ctext(ctx,roundLabel(r),x,top-16,cw-4,14,'700','#666');
+  for(let r=1;r<=(two?RN-1:RN);r++){lab(r,(X(r-1,1)+X(r,1))/2);if(two)lab(r,(X(r-1,-1)+X(r,-1))/2)}
+  if(two)lab(RN,Wd/2);
+  all.forEach(l=>{const nm=l.name||'',af=affOf(nm),noW=34,room=nameW-noW-14;
+    if(l.dir>0){ctext(ctx,String(l.no),xL-6,l.y,noW,16,'700','#555','right');
+      const w=ctext(ctx,nm,30,l.y,af?room*0.62:room,19,'700','#111','left');if(af)ctext(ctx,'('+af+')',30+w+4,l.y,room-w-4,15,'500','#555','left')}
+    else{ctext(ctx,String(l.no),Wd-xL+6,l.y,noW,16,'700','#555','left');
+      const x0=Wd-xL+6+noW+4;const w=ctext(ctx,nm,x0,l.y,af?room*0.62:room,19,'700','#111','left');if(af)ctext(ctx,'('+af+')',x0+w+4,l.y,Wd-30-(x0+w+4),15,'500','#555','left')}});
+  ctx.lineCap='square';
+  [false,true].forEach(red=>{ctx.strokeStyle=red?'#d0312d':'#444';ctx.lineWidth=red?3.5:1.6;
+    segs.filter(q=>!!q[4]===red).forEach(q=>{ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(q[2],q[3]);ctx.stroke()})});
+  marks.forEach(([tx,x,yy,al,w])=>ctext(ctx,tx,x,yy,Math.max(cw-8,26),14,'900',w?'#d0312d':'#333',al));
+  return top+rows*rowH+30}
+function drawScreenBracket(){const c=$('#bkc');if(!c)return;
+  try{const Wd=bkWidth(),t0=document.createElement('canvas');t0.width=Wd;t0.height=4000;const H=Math.ceil(drawBracket(t0.getContext('2d'),Wd));
+    c.width=Wd*2;c.height=H*2;const ctx=c.getContext('2d');ctx.scale(2,2);ctx.fillStyle='#fff';ctx.fillRect(0,0,Wd,H);drawBracket(ctx,Wd)}catch(e){}}
 async function buildImage(k){
   try{await Promise.all([document.fonts.load('900 24px "Zen Kaku Gothic New"'),document.fonts.load('500 24px "Zen Kaku Gothic New"'),document.fonts.load('700 24px "Zen Kaku Gothic New"')])}catch(e){}
-  const base=k.replace(/^h/,''),draw=base==='order'?drawOrder:drawResult,W=1000;
+  const base=k.replace(/^h/,''),draw=base==='order'?drawOrder:base==='bracket'?drawBracket:drawResult;
   const run=fn=>k.charAt(0)==='h'?inCtx(fn):fn();
+  const W=base==='bracket'?run(bkWidth):1000;
   const c=run(()=>{let c=document.createElement('canvas');c.width=W;c.height=5000;let ctx=c.getContext('2d');
     const H=Math.ceil(draw(ctx,W)),sc=H>3000?1:2;
     c=document.createElement('canvas');c.width=W*sc;c.height=H*sc;ctx=c.getContext('2d');ctx.scale(sc,sc);
@@ -636,11 +747,11 @@ async function saveImg(){
 async function makeImg(k){
   IMGMSG='画像を作っています…';
   try{const blob=await buildImage(k);if(IMG&&IMG.url)URL.revokeObjectURL(IMG.url);
-    IMG={k,blob,url:URL.createObjectURL(blob),name:(/order$/.test(k)?'オーダー表':'試合結果')+'.png'};IMGMSG='';render();await saveImg()}
+    IMG={k,blob,url:URL.createObjectURL(blob),name:(/order$/.test(k)?'オーダー表':/bracket$/.test(k)?'トーナメント表':'試合結果')+'.png'};IMGMSG='';render();await saveImg()}
   catch(e){IMGMSG='画像を作れませんでした。';render()}}
 function imgPreview(k){
   if(!IMG||IMG.k!==k)return '<p class="muted" style="margin:10px 0 0">画像は、保存したあとにLINEのトーク画面の写真ボタンから送れます。共有先にLINEが出る場合は、そのまま選べます。</p>';
-  return '<div style="margin-top:10px"><img class="pv" src="'+IMG.url+'" alt="'+(/order$/.test(k)?'オーダー表':'試合結果')+'の画像"><p class="muted" role="status">'+esc(IMGMSG)+'</p><button data-a="imgsave" type="button" style="width:100%">もう一度保存する</button></div>'}
+  return '<div style="margin-top:10px"><img class="pv" src="'+IMG.url+'" alt="'+(/order$/.test(k)?'オーダー表':/bracket$/.test(k)?'トーナメント表':'試合結果')+'の画像"><p class="muted" role="status">'+esc(IMGMSG)+'</p><button data-a="imgsave" type="button" style="width:100%">もう一度保存する</button></div>'}
 
 function resultView(hk){const kk=hk?'hresult':'result';
   if(!S.started)return '<div class="card"><h2>結果</h2><p class="muted" style="margin:0">対戦表を作ると、ここに結果が出ます。</p></div>';
@@ -662,12 +773,12 @@ function resultView(hk){const kk=hk?'hresult':'result';
     const dn=S.matches.filter(m=>m.done&&!m.bye);
     h+='<div class="card"><h2>終わった試合</h2>'+(dn.length?'<div class="tbl"><table><thead><tr><th>試合</th><th>赤 - 白</th><th>勝者</th></tr></thead><tbody>'+dn.map(m=>'<tr><td>'+roundLabel(m.round)+'</td><td style="text-align:left">'+esc(m.a)+' '+esc(scoreText(m))+' '+esc(m.b)+'</td><td>'+esc(winnerName(m))+'</td></tr>').join('')+'</tbody></table></div>':'<p class="muted" style="margin:0">まだ終わった試合がありません。</p>')+'</div>'}
   if(isTeam()){const tdn=S.matches.filter(m=>m.done&&!m.bye&&m.bouts&&!m.po);if(tdn.length)h+='<div class="card"><h2>記録表</h2>'+tdn.map(m=>'<h3 style="margin-top:12px">'+roundLabel(m.round)+'</h3>'+boardHTML(m)).join('')+'</div>'}
-  h+='<div class="card"><h2>結果を共有する</h2><p class="muted" style="margin-top:0">結果を文章にして、LINEで送れます。送り先はLINEの画面で選びます。</p><div class="rbtns">'+lineBtn(exportText(),'結果をLINEで送る(文章)')+'<button class="primary" data-a="img" data-k="'+kk+'" type="button">結果を画像で保存</button><button data-a="copy" type="button">結果をコピーする</button></div>'+imgPreview(kk)+
+  h+='<div class="card"><h2>結果を共有する</h2><p class="muted" style="margin-top:0">結果を文章にして、LINEで送れます。送り先はLINEの画面で選びます。</p><div class="rbtns">'+lineBtn(exportText(),'結果をLINEで送る(文章)')+'<button class="primary" data-a="img" data-k="'+kk+'" type="button">結果を画像で保存</button>'+(bkTree()?'<button class="primary" data-a="img" data-k="'+(hk?'hbracket':'bracket')+'" type="button">トーナメント表を画像で保存</button>':'')+'<button data-a="copy" type="button">結果をコピーする</button></div>'+imgPreview(kk)+(bkTree()?imgPreview(hk?'hbracket':'bracket'):'')+
   '<details id="expd" style="margin-top:10px"><summary>文章を表示する</summary><label for="exp" class="muted">コピーできない時は、ここを長押しして選んでください</label><textarea id="exp" rows="8" readonly>'+esc(exportText())+'</textarea></details></div>';
   return h}
 
 function orderText(){
-  const pn=posNames(),L=['【'+(S.event?S.event+' ':'')+'オーダー表】'];
+  const pn=posNames(),L=['【'+evPre()+'オーダー表】'];
   S.players.forEach(t=>{L.push('■'+t);pn.forEach((p,i)=>L.push('  '+p+': '+ordOf(t,i)));L.push('  補欠: '+ordOf(t,S.pos));L.push('  監督: '+ordOf(t,S.pos+1))});
   return L.join('\n')}
 function orderView(ro){const kk=ro?'horder':'order';
@@ -685,32 +796,101 @@ function orderView(ro){const kk=ro?'horder':'order';
   return h}
 
 /* ---------- history ---------- */
-function snapOf(){return JSON.parse(JSON.stringify({kind:S.kind,fmt:S.fmt,pos:S.pos,players:S.players,matches:S.matches,orders:S.orders,event:S.event,started:true}))}
-function withSnap(snap,fn){const bak={};Object.keys(snap).forEach(k=>{bak[k]=S[k]});Object.assign(S,JSON.parse(JSON.stringify(snap)));try{return fn()}finally{Object.assign(S,bak)}}
+function snapOf(){return JSON.parse(JSON.stringify({court:S.court||'',time:S.time,ext:S.ext,affs:S.affs||{},kind:S.kind,fmt:S.fmt,pos:S.pos,players:S.players,matches:S.matches,orders:S.orders,event:S.event,started:true}))}
+function withSnap(snap,fn){snap=Object.assign({affs:{},court:''},snap);const bak={};Object.keys(snap).forEach(k=>{bak[k]=S[k]});Object.assign(S,JSON.parse(JSON.stringify(snap)));try{return fn()}finally{Object.assign(S,bak)}}
 function inCtx(fn){if(S.tab==='history'&&S.hview!=null){const e=S.history.find(x=>x.id===S.hview);if(e)return withSnap(e.snap,fn)}return fn()}
-function histTitle(sn){return(sn.event||((sn.kind==='team'?'団体戦':'個人戦')+' '+(sn.fmt==='rr'?'総当たり':'トーナメント')))+' '+sn.players.length+(sn.kind==='team'?'チーム':'人')}
+function hasRes(sn){return sn.matches.some(m=>m.done&&!m.bye)}
+function histTitle(sn){return(sn.court?courtName(sn.court)+' ':'')+(sn.event||((sn.kind==='team'?'団体戦':'個人戦')+' '+(sn.fmt==='rr'?'総当たり':'トーナメント')))+' '+sn.players.length+(sn.kind==='team'?'チーム':'人')}
+/* 2026-12-05: 対戦表を作った時点で残す(準備中の大会は「大会」タブ、結果のある大会は「履歴」タブに出す) */
 function upsertHist(){
-  if(!S.started||!S.tid||!S.matches.some(m=>m.done&&!m.bye))return;
+  if(!S.started||!S.tid)return;
   const sn=snapOf(),e={id:S.tid,savedAt:Date.now(),title:histTitle(sn),snap:sn},i=S.history.findIndex(x=>x.id===S.tid);
   if(i>=0)S.history[i]=e;else S.history.unshift(e);
-  S.history.sort((x,y)=>y.savedAt-x.savedAt);S.history=S.history.slice(0,30)}
+  S.history.sort((x,y)=>y.savedAt-x.savedAt);trimHist()}
+function trimHist(){let n=0;S.history=S.history.filter(e=>!hasRes(e.snap)||++n<=30)}
 function fmtDate(t){try{return new Date(t).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return''}}
 function histList(){
-  let h='<div class="card"><h2>過去の大会</h2><p class="muted" style="margin:0">試合の結果が出た大会は、自動でここに残ります。データはこの端末のブラウザにだけ残り、別の端末では見られません。</p></div>';
-  if(!S.history.length)return h+'<div class="card"><p class="muted" style="margin:0">まだ残っている大会はありません。試合の結果を確定すると、ここに出ます。</p></div>';
-  return h+S.history.map(e=>{const sn=e.snap,real=sn.matches.filter(m=>!m.bye),dn=real.filter(m=>m.done).length,f=sn.matches[sn.matches.length-1];
+  let h='<div class="card"><h2>過去の大会</h2><p class="muted" style="margin:0">試合の結果が出た大会は、自動でここに残ります。データはこの端末のブラウザにだけ残り、別の端末では見られません。ほかの人に渡すときは「共有コードを作る」を使います。</p></div>';
+  const hs=S.history.filter(e=>hasRes(e.snap));
+  if(!hs.length)return h+'<div class="card"><p class="muted" style="margin:0">まだ残っている大会はありません。試合の結果を確定すると、ここに出ます。</p></div>';
+  return h+shareHTML()+hs.map(e=>{const sn=e.snap,real=sn.matches.filter(m=>!m.bye),dn=real.filter(m=>m.done).length,f=sn.matches[sn.matches.length-1];
     const st=sn.fmt==='tournament'&&f&&f.done?'優勝: '+(f.winner==='a'?f.a:f.b):(dn<real.length?'途中('+dn+'/'+real.length+'試合)':'終了');
     const now=e.id===S.tid&&S.started;
     return '<div class="card mc"><div class="muted">'+fmtDate(e.savedAt)+(now?' <span class="chip go">いまの大会</span>':'')+'</div><h3 style="margin:0">'+esc(e.title)+'</h3><div style="font-weight:700">'+esc(st)+'</div>'+
       '<div class="row"><button class="primary" data-a="hopen" data-id="'+e.id+'" type="button">結果'+(sn.kind==='team'?'とオーダー':'')+'を見る</button>'+
+      '<button data-a="share" data-id="'+e.id+'" type="button">共有コードを作る</button>'+
       (S.hdel===e.id?'<button class="danger" data-a="hdel2" data-id="'+e.id+'" type="button">削除する</button><button data-a="hdel0" type="button">やめる</button>':'<button data-a="hdel1" data-id="'+e.id+'" type="button">削除</button>')+'</div></div>'}).join('')}
+/* ---------- 大会(準備中・途中。切り替えと共有) ---------- */
+function isFin(sn){if(!sn.matches.length)return false;if(sn.fmt==='rr')return sn.matches.filter(m=>!m.po).every(m=>m.done);const f=sn.matches[sn.matches.length-1];return !!(f&&f.done)}
+const SNAPKEYS=['court','time','ext','affs','kind','fmt','pos','players','matches','orders','event'];
+function pickSnap(o){const r={};SNAPKEYS.forEach(k=>{if(Object.prototype.hasOwnProperty.call(o,k))r[k]=o[k]});r.started=true;return JSON.parse(JSON.stringify(r))}
+function clearCur(){Object.assign(S,{matches:[],players:[],orders:{},affs:{},started:false,cur:null,bout:null,cr:false,tid:0,seedAsk:null})}
+function evNew(){stopT();upsertHist();clearCur();S.court='';S.tab='bracket';S.notice='前の大会は「大会」タブに残しました。新しい大会の準備をしてください。';save();render();window.scrollTo(0,0)}
+function evSwitch(id,msg){const e=S.history.find(x=>x.id===id);if(!e)return;stopT();upsertHist();clearCur();
+  const sn=pickSnap(e.snap);Object.assign(S,{court:'',event:'',affs:{}},sn);S.tid=id;S.started=true;S.tab='bracket';S.notice=msg||'「'+e.title+'」に切り替えました。';save();render();window.scrollTo(0,0)}
+function evView(){
+  const now=S.started?S.tid:null;
+  const list=S.history.filter(e=>!isFin(e.snap)).sort((x,y)=>String(x.snap.court||'9').localeCompare(String(y.snap.court||'9'))||y.savedAt-x.savedAt);
+  let h='<div class="card"><h2>大会</h2><p class="muted" style="margin:0">準備中と途中の大会です。前日に試合場ごとの大会を作っておき、当日「この大会に切り替える」を押して使います。最後まで終わった大会は「履歴」に移ります。データはこの端末にだけ残ります。ほかの人に渡すときは「共有コードを作る」を使います。</p>'+
+    '<button class="primary" data-a="evnew" type="button" style="width:100%;margin-top:10px">新しい大会を準備する</button></div>';
+  h+=shareHTML()+impHTML();
+  if(!list.length)h+='<div class="card"><p class="muted" style="margin:0">準備中・途中の大会はありません。</p></div>';
+  h+=list.map(e=>{const sn=e.snap,real=sn.matches.filter(m=>!m.bye),dn=real.filter(m=>m.done).length,cur=e.id===now;
+    return '<div class="card mc'+(cur?' next':'')+'"><div class="muted">'+fmtDate(e.savedAt)+(cur?' <span class="chip go">いま使っている大会</span>':'')+'</div><h3 style="margin:0">'+esc(e.title)+'</h3><div style="font-weight:700">'+(dn?'途中('+dn+'/'+real.length+'試合)':'準備中(まだ試合なし)')+'</div>'+
+      '<div class="rbtns">'+(cur?'':'<button class="primary" data-a="evswitch" data-id="'+e.id+'" type="button">この大会に切り替える</button>')+'<button data-a="share" data-id="'+e.id+'" type="button">共有コードを作る</button>'+
+      (S.evdel===e.id?'<button class="danger" data-a="evdel2" data-id="'+e.id+'" type="button">削除する</button><button data-a="evdel0" type="button">やめる</button>':'<button data-a="evdel1" data-id="'+e.id+'" type="button">削除</button>')+'</div></div>'}).join('');
+  return h}
+/* 共有コード: 大会1つを文字にしたもの。サーバーは使わない */
+const b64u={enc:u8=>{let s='';for(let i=0;i<u8.length;i++)s+=String.fromCharCode(u8[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},
+  dec:t=>{t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';const s=atob(t),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}};
+async function pipeBytes(u8,stream){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer())}
+async function encodeShare(obj){const raw=new TextEncoder().encode(JSON.stringify(obj));
+  if(window.CompressionStream){try{return 'KENDO1:'+b64u.enc(await pipeBytes(raw,new CompressionStream('deflate-raw')))}catch(e){}}
+  return 'KENDO0:'+b64u.enc(raw)}
+async function decodeShare(text){const m=String(text||'').match(/KENDO([01]):([A-Za-z0-9_-]+)/);if(!m)throw new Error('nocode');
+  let u=b64u.dec(m[2]);if(m[1]==='1'){if(!window.DecompressionStream)throw new Error('old');u=await pipeBytes(u,new DecompressionStream('deflate-raw'))}
+  return JSON.parse(new TextDecoder().decode(u))}
+function validSnap(o){if(!o||typeof o!=='object')return false;const sn=o.snap;
+  return !!(sn&&Array.isArray(sn.players)&&sn.players.length>=2&&sn.players.length<=32&&sn.players.every(x=>typeof x==='string')&&Array.isArray(sn.matches)&&sn.matches.length<=600&&(sn.kind==='single'||sn.kind==='team')&&(sn.fmt==='tournament'||sn.fmt==='rr'))}
+async function makeShare(id){if(id===S.tid&&S.started)upsertHist();const e=S.history.find(x=>x.id===id);if(!e)return;
+  try{const code=await encodeShare({v:1,id:e.id,title:e.title,snap:pickSnap(e.snap)});
+    S.share={id,title:e.title,msg:'【剣道 大会の共有コード】'+e.title+'\nアプリの「大会」タブ →「共有コードを読み込む」に、この文章をそのまま貼ってください。\n'+code}}
+  catch(err){S.notice='共有コードを作れませんでした。'}
+  render();const c=$('#sharecard');if(c)c.scrollIntoView({block:'start'})}
+function shareHTML(){const sh=S.share;if(!sh)return '';
+  return '<div class="card next" id="sharecard"><h2>共有コード</h2><p class="muted" style="margin-top:0">「'+esc(sh.title)+'」の対戦表・オーダー・ここまでの結果が入っています。<b>選手の名前が入るので、送る相手に気をつけてください。</b>受け取った人は「大会」タブの「共有コードを読み込む」に貼ります。</p>'+
+    '<div class="rbtns">'+lineBtn(sh.msg,'LINEで送る')+'<button class="primary" data-a="sharecopy" type="button">コピーする</button><button data-a="shareclose" type="button">閉じる</button></div>'+
+    '<details id="sharedt" style="margin-top:10px"><summary>コードを表示する</summary><label for="sharetx" class="muted">コピーできない時は、ここを長押しして選んでください</label><textarea id="sharetx" rows="5" readonly>'+esc(sh.msg)+'</textarea></details></div>'}
+function impHTML(){
+  if(S.imp)return '<div class="card next"><h2>同じ大会があります</h2><p class="muted" style="margin-top:0">「'+esc(S.imp.title)+'」は、この端末にもう入っています。受け取った内容で置きかえると、この端末の記録は消えて、受け取った記録になります。</p><div class="rbtns"><button class="primary" data-a="impreplace" type="button">受け取った内容で置きかえる</button><button data-a="impadd" type="button">別の大会として追加する</button><button data-a="impno" type="button">やめる</button></div></div>';
+  return '<div class="card"><h2>共有コードを読み込む</h2><label for="impcode" class="muted">送られてきた文章を、そのまま貼ってください</label><textarea id="impcode" rows="3" autocomplete="off"></textarea><button data-a="imp" type="button" style="width:100%;margin-top:8px">読み込む</button></div>'}
+async function doImport(){const ta=$('#impcode');const text=ta?ta.value:'';
+  let o;try{o=await decodeShare(text)}catch(err){S.notice=err&&err.message==='old'?'このブラウザでは読み込めません。ブラウザを新しくしてください。':'共有コードが見つかりません。送られてきた文章を全部貼ってください。';return render()}
+  if(!validSnap(o)){S.notice='共有コードが壊れているようです。もう一度送ってもらってください。';return render()}
+  const id=+o.id||Date.now(),title=String(o.title||histTitle(o.snap)).slice(0,80);
+  S.imp={id,title,snap:pickSnap(o.snap)};
+  if(S.history.some(x=>x.id===id)){render();return}
+  impFinish(false,true)}
+function impFinish(replace,fresh){const im=S.imp;if(!im)return;const id=replace||fresh?im.id:Date.now();
+  const wasCur=replace&&S.started&&S.tid===id;if(wasCur){stopT();clearCur()}
+  S.history=S.history.filter(x=>x.id!==id);S.history.unshift({id,savedAt:Date.now(),title:histTitle(im.snap),snap:im.snap});trimHist();S.imp=null;
+  if(wasCur){evSwitch(id,'受け取った内容で置きかえました。');return}
+  S.notice='「'+histTitle(im.snap)+'」を読み込みました。'+(isFin(im.snap)?'「履歴」で見られます。':'使うときは「この大会に切り替える」を押してください。');
+  save();render()}
 function histView(){
   if(S.hview==null)return histList();
   const e=S.history.find(x=>x.id===S.hview);if(!e){S.hview=null;return histList()}
   return withSnap(e.snap,()=>'<div class="mhead"><button data-a="hback" type="button">← 履歴</button><div class="mlabel">'+esc(e.title)+'</div></div>'+resultView(true)+(isTeam()?orderView(true):''))}
 
 function guideView(){
-  return '<div class="card"><h2>使い方</h2><ol class="plain"><li>「対戦表」で個人戦か団体戦を選び、名前を入れて「対戦表を作る」を押します。</li><li>団体戦は「オーダー」で、チームごとの出場順を入れます。</li><li>「この試合を始める」を押すと、タイマーとスコアの画面になります。団体戦は、先鋒から順に「試合をする」を押します。</li><li>審判が「一本」と判定したら、その選手の技のボタンを押します。</li><li>勝負がついたら「勝ちで確定」を押します。次の対戦が自動で決まります。</li><li>最後に「結果」からコピーして共有できます。</li></ol></div>'+
+  const sec=(title,body,open)=>'<details class="card gd"'+(open?' open':'')+'><summary><h2>'+title+'</h2></summary>'+body+'</details>';
+  return '<div class="card"><h2>ガイド</h2><p class="muted" style="margin:0">見出しを押すと、くわしい説明が開きます。</p></div>'+
+  sec('まずはここから(基本の流れ)','<ol class="plain"><li>「対戦表」で、大会名・試合場・個人戦か団体戦・トーナメントか総当たりを選びます。</li><li>名前を1行に1人(1チーム)ずつ入れて、「対戦表を作る」を押します。</li><li>団体戦は「オーダー」で、チームごとの出場順を入れます。</li><li>「この試合を始める」を押すと、タイマーとスコアの画面になります。団体戦は、先鋒から順に「試合をする」を押します。</li><li>審判が「一本」と判定したら、その選手の技のボタンを押します。</li><li>勝負がついたら「勝ちで確定」を押します。勝った人は、次の試合に自動で入ります。</li><li>最後に「結果」から、文章や画像でLINEに送れます。</li></ol>',true)+
+  sec('トーナメントの作り方とシード','<ol class="plain"><li>決勝までの組み合わせは、最初に全部決まります。</li><li>「くじ引き」がオンなら並び順をまぜます。オフなら、入れた順に表の上から入ります。</li><li>人数が2・4・8・16・32人でないときは、「シードを選んでください」と出ます。シード(1回戦がなく、2回戦から出る人)を、言われた人数だけ押して選びます。もう一度押すと取り消せます。</li><li>選んだ人は、表全体に均等に入ります。</li><li>結果をまちがえたときは、対戦表の「結果を直す」で直せます。次の試合がもう始まっているときは直せません。</li></ol>')+
+  sec('所属(学校・道場名)を入れる','<ul class="plain"><li>名前のあとに、かっこで書きます。例)<b>田中 一郎(北浜中)</b></li><li>かっこは全角でも半角でもかまいません。入れなくても使えます。</li><li>所属は、トーナメント表とその画像に出ます。試合中の画面には名前だけが出ます。</li></ul>')+
+  sec('トーナメント表(山型の表)','<ul class="plain"><li>「対戦表」タブの上の方に出ます。勝ち上がった人の線が赤くなり、線の横に決まり技(メ・コ・ド・ツ・反・判)が出ます。団体戦は勝者数が出ます。</li><li>8人以下は左から右へ、9人以上は左右に分かれて、まん中が決勝です。</li><li>文字が小さいときは、指で広げると大きく見られます。</li><li>「トーナメント表を画像で保存」で画像にできます。LINEの写真ボタンから送れます。</li></ul>')+
+  sec('試合場ごとに大会を準備する','<ol class="plain"><li>大会名と試合場(第1〜第8試合場)を選んで、対戦表を作ります。</li><li>次の試合場の分は、「大会」タブの「新しい大会を準備する」を押して、同じように作ります。前の大会は「大会」タブに残ります。</li><li>当日は「大会」タブで、使う大会の「この大会に切り替える」を押します。</li><li>最後まで終わった大会は「履歴」タブに移ります。</li></ol><p class="muted" style="margin-bottom:0">大会は、この端末の中にだけ残ります。試合場ごとに別のスマホを使うときは、次の「共有コード」で配ります。</p>')+
+  sec('共有コードで、ほかの人に大会を渡す','<ol class="plain"><li>「大会」タブ(終わった大会は「履歴」タブ)で、「共有コードを作る」を押します。</li><li>「LINEで送る」か「コピーする」で、相手に送ります。</li><li>受け取った人は、「大会」タブの「共有コードを読み込む」に、送られてきた文章をそのまま貼って「読み込む」を押します。</li><li>「この大会に切り替える」を押すと使えます。</li></ol><ul class="plain"><li>共有コードには、対戦表・オーダー・そこまでの結果が入ります。<b>選手の名前が入るので、送る相手に気をつけてください。</b></li><li>送ったあとは、それぞれのスマホで別々に記録されます。自動では合わさりません。</li><li>各試合場の結果を本部に集めるときは、試合場の人がもう一度共有コードを送り、本部で読み込んで「受け取った内容で置きかえる」を選びます。</li></ul>')+
   '<div class="card"><h2>はじめて見る方へ</h2><dl>'+
   '<dt>赤・白</dt><dd>選手は赤いたすきと白いたすきで区別します。</dd>'+
   '<dt>一本</dt><dd>気合の入った声、正しい姿勢で、竹刀の決められた部分で相手の決められた場所を打ち、打った後も気を抜かないことです。3人の審判のうち2人以上が旗を上げると一本になります。</dd>'+
@@ -724,17 +904,17 @@ function guideView(){
   '<dt>勝ち負け</dt><dd>まず勝った人数で決めます。同じなら、取った本数の多いチームの勝ちです。それも同じなら、トーナメントでは代表戦(一本勝負)で決めます。</dd>'+
   '<dt>総当たり戦</dt><dd>勝者数も本数も同じなら、代表戦はせず引き分けです。全部の試合が終わって、勝ち・負け・引き分けの数、勝者数、取得本数がすべて同じチームが並んだ時だけ、代表者による代表戦で順位を決めます。</dd></dl>'+
   '<p class="muted" style="margin-bottom:0">試合時間や本数、補欠の扱いは大会ごとに違います。道場や大会の規定を優先してください。</p></div>'+
-  '<div class="card"><h2>気をつけること</h2><ul class="plain"><li>画面を閉じたり別のタブに移ると、タイマーは止まります。</li><li>音が鳴らない時は、スマホのマナーモードと音量を確認してください。</li><li>データはこの端末のブラウザに保存されます。別の端末には引き継がれません。</li><li>この画面からは印刷できません。オーダー表は、コピーして貼り付けるか、画面を保存してください。</li></ul></div>'}
+  '<div class="card"><h2>気をつけること</h2><ul class="plain"><li>画面を閉じたり別のタブに移ると、タイマーは止まります。</li><li>音が鳴らない時は、スマホのマナーモードと音量を確認してください。</li><li>データはこの端末のブラウザに保存されます。別の端末に渡すときは、共有コードを使います。</li><li>この画面からは印刷できません。オーダー表は、コピーして貼り付けるか、画面を保存してください。</li></ul></div>'}
 
 function render(){
   const tabs=[['bracket','対戦表'],['match','試合']];
   if(S.started&&isTeam())tabs.push(['order','オーダー']);
-  tabs.push(['result','結果'],['history','履歴'],['guide','ガイド']);
+  tabs.push(['result','結果'],['events','大会'],['history','履歴'],['guide','ガイド']);
   if(!tabs.some(t=>t[0]===S.tab))S.tab='bracket';
   $('#nav').innerHTML=tabs.map(([k,l])=>'<button type="button" data-a="tab" data-t="'+k+'"'+(S.tab===k?' aria-current="page"':'')+'>'+l+'</button>').join('');
   const n=S.notice;S.notice='';
-  const v=S.tab==='bracket'?bracketView():S.tab==='match'?matchView():S.tab==='order'?orderView():S.tab==='result'?resultView():S.tab==='history'?histView():guideView();
-  $('#app').innerHTML=(n?'<div class="notice" role="status">'+esc(n)+'</div>':'')+v}
+  const v=S.tab==='bracket'?bracketView():S.tab==='match'?matchView():S.tab==='order'?orderView():S.tab==='result'?resultView():S.tab==='history'?histView():S.tab==='events'?evView():guideView();
+  $('#app').innerHTML=(n?'<div class="notice" role="status">'+esc(n)+'</div>':'')+v;drawScreenBracket()}
 render();
 })();
 </script>

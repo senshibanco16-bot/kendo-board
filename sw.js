@@ -1,5 +1,5 @@
 /* 剣道試合ボード: オフライン対応(体育館でWi-Fiが弱くても開けるように) */
-const V = 'kendo-board-v1';
+const V = 'kendo-board-v2';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
